@@ -1,0 +1,719 @@
+"use client";
+
+import {
+  ArrowUpDown,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Link2,
+  Loader2,
+  LocateFixed,
+  MapPin,
+  Navigation,
+  Search,
+  ShieldCheck,
+} from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { RouteMapWrapper } from "@/components/route/RouteMapWrapper";
+import type {
+  AnalyzedRoute,
+  GeocodeResult,
+  LatLng,
+  RoutePoint,
+  SafeRouteResponse,
+} from "@/types/safety";
+
+const QUICK_PRESETS: Array<{
+  label: string;
+  origin: RoutePoint;
+  destination: RoutePoint;
+}> = [
+  {
+    label: "주안역 → 주안3동",
+    origin: { name: "주안역", lat: 37.46494, lng: 126.67992 },
+    destination: { name: "주안3동", lat: 37.4504, lng: 126.6701 },
+  },
+  {
+    label: "부천역 → 부천대학교",
+    // 부천역 북부 출구 쪽 좌표로 보정
+    origin: { name: "부천역(북부)", lat: 37.48466, lng: 126.78241 },
+    destination: { name: "부천대학교", lat: 37.48866, lng: 126.77933 },
+  },
+  {
+    label: "강남역 → 역삼역",
+    origin: { name: "강남역", lat: 37.49794, lng: 127.02762 },
+    destination: { name: "역삼역", lat: 37.50062, lng: 127.03645 },
+  },
+];
+
+interface NightRouteViewProps {
+  initialOrigin: RoutePoint | null;
+  initialDestination: RoutePoint | null;
+  onSyncRouteUrl: (origin: RoutePoint | null, destination: RoutePoint | null) => void;
+}
+
+function PointSearchBox({
+  placeholder,
+  value,
+  badgeText,
+  badgeClass,
+  onSelect,
+}: {
+  placeholder: string;
+  value: RoutePoint | null;
+  badgeText: string;
+  badgeClass: string;
+  onSelect: (pt: RoutePoint) => void;
+}) {
+  const [query, setQuery] = useState(value?.name ?? "");
+  const [results, setResults] = useState<GeocodeResult[]>([]);
+  const [isOpen, setIsOpen] = useState(false);
+  const [isSearching, setIsSearching] = useState(false);
+  const boxRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setQuery(value?.name ?? "");
+  }, [value?.name]);
+
+  useEffect(() => {
+    const close = (e: MouseEvent) => {
+      if (boxRef.current && !boxRef.current.contains(e.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, []);
+
+  const search = async () => {
+    const q = query.trim();
+    if (!q) return;
+    setIsSearching(true);
+    try {
+      const res = await fetch(`/api/geocode?q=${encodeURIComponent(q)}`);
+      if (res.ok) {
+        const data = (await res.json()) as { results?: GeocodeResult[] };
+        setResults(data.results ?? []);
+        setIsOpen(true);
+      }
+    } finally {
+      setIsSearching(false);
+    }
+  };
+
+  return (
+    <div ref={boxRef} className="relative">
+      <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50/70 px-2 py-1.5 focus-within:border-slate-400 focus-within:bg-white">
+        <span
+          className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${badgeClass}`}
+        >
+          {badgeText}
+        </span>
+        <input
+          type="text"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              void search();
+            }
+          }}
+          placeholder={placeholder}
+          className="w-full bg-transparent text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none sm:text-sm"
+        />
+        <button
+          type="button"
+          onClick={() => void search()}
+          className="shrink-0 rounded-lg p-1 text-slate-500 hover:bg-slate-200/70"
+          aria-label="검색"
+        >
+          {isSearching ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Search className="h-3.5 w-3.5" />
+          )}
+        </button>
+      </div>
+
+      {isOpen && (
+        <div className="absolute right-0 left-0 z-50 mt-1 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
+          {results.length === 0 ? (
+            <p className="px-3 py-2 text-center text-xs text-slate-500">
+              검색 결과가 없습니다.
+            </p>
+          ) : (
+            results.map((item, idx) => (
+              <button
+                key={`${item.name}-${idx}`}
+                type="button"
+                onClick={() => {
+                  onSelect({ name: item.name, lat: item.lat, lng: item.lng });
+                  setQuery(item.name);
+                  setIsOpen(false);
+                }}
+                className="flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-slate-100"
+              >
+                <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-bold text-slate-900">
+                    {item.name}
+                  </p>
+                  <p className="truncate text-[10px] text-slate-500">
+                    {item.address}
+                  </p>
+                </div>
+              </button>
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * 야간 안전 경로 MVP 뷰 (데스크톱 2단 + 모바일 하단 접이식 바텀시트)
+ */
+export function NightRouteView({
+  initialOrigin,
+  initialDestination,
+  onSyncRouteUrl,
+}: NightRouteViewProps) {
+  const [origin, setOrigin] = useState<RoutePoint | null>(initialOrigin);
+  const [destination, setDestination] = useState<RoutePoint | null>(
+    initialDestination
+  );
+  const [routeData, setRouteData] = useState<SafeRouteResponse | null>(null);
+  const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [pickMode, setPickMode] = useState<"origin" | "destination" | null>(
+    null
+  );
+  const [showFacilities, setShowFacilities] = useState(false);
+  const [showCrimeWms, setShowCrimeWms] = useState(true);
+  const [showWomenWms, setShowWomenWms] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [mobileExpanded, setMobileExpanded] = useState(true);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const analyzeRoute = useCallback(
+    async (o: RoutePoint | null, d: RoutePoint | null) => {
+      if (!o || !d) return;
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      setIsLoading(true);
+      setError(null);
+      try {
+        const qs = new URLSearchParams({
+          oLat: String(o.lat),
+          oLng: String(o.lng),
+          oName: o.name,
+          dLat: String(d.lat),
+          dLng: String(d.lng),
+          dName: d.name,
+        });
+        const res = await fetch(`/api/safe-route?${qs.toString()}`, {
+          signal: controller.signal,
+        });
+        const json = (await res.json()) as SafeRouteResponse & {
+          error?: string;
+        };
+        if (!res.ok) {
+          throw new Error(json.error ?? `요청 실패 (HTTP ${res.status})`);
+        }
+        if (controller.signal.aborted) return;
+        setRouteData(json);
+        setSelectedRouteId(json.recommendedId);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        setError(
+          err instanceof Error
+            ? err.message
+            : "경로를 분석하는 중 오류가 발생했습니다."
+        );
+      } finally {
+        if (abortRef.current === controller) setIsLoading(false);
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    onSyncRouteUrl(origin, destination);
+    if (origin && destination) {
+      void analyzeRoute(origin, destination);
+    }
+  }, [origin, destination, analyzeRoute, onSyncRouteUrl]);
+
+  const handlePickOnMap = useCallback(
+    (coords: LatLng) => {
+      if (!pickMode) return;
+      const mode = pickMode;
+      setPickMode(null);
+      const fallbackName = mode === "origin" ? "지도 출발지" : "지도 도착지";
+      const pt: RoutePoint = { name: fallbackName, lat: coords.lat, lng: coords.lng };
+      if (mode === "origin") setOrigin(pt);
+      else setDestination(pt);
+
+      void fetch(`/api/reverse-geocode?lat=${coords.lat}&lng=${coords.lng}`)
+        .then((r) => r.json())
+        .then((d: { name?: string | null }) => {
+          if (!d.name) return;
+          if (mode === "origin") {
+            setOrigin((prev) =>
+              prev && prev.lat === coords.lat ? { ...prev, name: d.name! } : prev
+            );
+          } else {
+            setDestination((prev) =>
+              prev && prev.lat === coords.lat ? { ...prev, name: d.name! } : prev
+            );
+          }
+        })
+        .catch(() => {});
+    },
+    [pickMode]
+  );
+
+  const handleMyLocationOrigin = () => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const lat = Number(pos.coords.latitude.toFixed(6));
+        const lng = Number(pos.coords.longitude.toFixed(6));
+        let name = "내 위치";
+        try {
+          const d = (await fetch(
+            `/api/reverse-geocode?lat=${lat}&lng=${lng}`
+          ).then((r) => r.json())) as { name?: string | null };
+          if (d.name) name = d.name;
+        } catch {
+          // ignore
+        }
+        setOrigin({ name, lat, lng });
+      },
+      () => {},
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    );
+  };
+
+  const handleSwap = () => {
+    const prevO = origin;
+    const prevD = destination;
+    setOrigin(prevD);
+    setDestination(prevO);
+  };
+
+  const handleCopyLink = async () => {
+    if (!origin || !destination) return;
+    const qs = new URLSearchParams({
+      tab: "route",
+      oLat: origin.lat.toFixed(5),
+      oLng: origin.lng.toFixed(5),
+      oName: origin.name,
+      dLat: destination.lat.toFixed(5),
+      dLng: destination.lng.toFixed(5),
+      dName: destination.name,
+    });
+    const url = `${window.location.origin}/?${qs.toString()}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2000);
+    } catch {
+      // ignore
+    }
+  };
+
+  const selectedRoute: AnalyzedRoute | null =
+    routeData?.routes.find((r) => r.id === selectedRouteId) ??
+    routeData?.routes[0] ??
+    null;
+
+  const calcStraight = (o: RoutePoint | null, d: RoutePoint | null) => {
+    if (!o || !d) return 0;
+    const R = 6371000;
+    const dLat = ((d.lat - o.lat) * Math.PI) / 180;
+    const dLng = ((d.lng - o.lng) * Math.PI) / 180;
+    const a =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos((o.lat * Math.PI) / 180) *
+        Math.cos((d.lat * Math.PI) / 180) *
+        Math.sin(dLng / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  };
+  const straightMeters = calcStraight(origin, destination);
+  const shortestRoute =
+    routeData?.routes.find((r) => r.id === routeData.shortestId) ?? null;
+  const isLongDetour = Boolean(
+    shortestRoute &&
+      straightMeters > 100 &&
+      shortestRoute.distanceMeters > straightMeters * 2
+  );
+
+  return (
+    <main className="mx-auto flex h-[calc(100dvh-3.5rem)] w-full max-w-[1600px] flex-col overflow-hidden bg-white lg:grid lg:grid-cols-[1fr_400px]">
+      {/* 지도 영역 */}
+      <section className="relative min-h-[280px] w-full flex-1 overflow-hidden bg-[#F9FAFB] lg:min-h-0">
+        <div className="absolute inset-0 z-0 h-full w-full">
+          <RouteMapWrapper
+            origin={origin}
+            destination={destination}
+            routes={routeData?.routes ?? []}
+            selectedRouteId={selectedRouteId}
+            onSelectRoute={setSelectedRouteId}
+            pickMode={pickMode}
+            onPickPoint={handlePickOnMap}
+            showFacilities={showFacilities}
+            showCrimeWms={showCrimeWms}
+            showWomenWms={showWomenWms}
+          />
+        </div>
+
+        {/* 지도 상단 클릭 안내 배지 */}
+        {pickMode && (
+          <div className="pointer-events-none absolute top-3 left-1/2 z-[400] -translate-x-1/2 rounded-full bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-white shadow-lg">
+            지도를 클릭해 {pickMode === "origin" ? "출발지" : "도착지"}를 지정하세요
+          </div>
+        )}
+
+        {/* 좌하단 경로 레이어 토글 */}
+        <div className="pointer-events-none absolute bottom-3 left-3 z-[400] flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            onClick={() => setShowCrimeWms((v) => !v)}
+            className={`pointer-events-auto rounded-full border px-2.5 py-1 text-[11px] font-semibold shadow-sm backdrop-blur ${
+              showCrimeWms
+                ? "border-red-200 bg-red-50/95 text-red-700"
+                : "border-slate-200 bg-white/95 text-slate-500"
+            }`}
+          >
+            범죄주의 {showCrimeWms ? "ON" : "OFF"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowWomenWms((v) => !v)}
+            className={`pointer-events-auto rounded-full border px-2.5 py-1 text-[11px] font-semibold shadow-sm backdrop-blur ${
+              showWomenWms
+                ? "border-purple-200 bg-purple-50/95 text-purple-700"
+                : "border-slate-200 bg-white/95 text-slate-500"
+            }`}
+          >
+            여성밤길 {showWomenWms ? "ON" : "OFF"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowFacilities((v) => !v)}
+            className={`pointer-events-auto rounded-full border px-2.5 py-1 text-[11px] font-semibold shadow-sm backdrop-blur ${
+              showFacilities
+                ? "border-emerald-200 bg-emerald-50/95 text-emerald-700"
+                : "border-slate-200 bg-white/95 text-slate-500"
+            }`}
+          >
+            주변 시설 {showFacilities ? "ON" : "OFF"}
+          </button>
+        </div>
+      </section>
+
+      {/* 우측 패널 / 모바일 바텀시트 (단일 흰색 사이드바) */}
+      <aside className="shrink-0 border-t border-slate-200 bg-white lg:h-full lg:border-t-0 lg:border-l">
+        <button
+          type="button"
+          onClick={() => setMobileExpanded((v) => !v)}
+          className="flex w-full items-center justify-between border-b border-slate-100 px-4 py-2.5 lg:hidden"
+        >
+          <span className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
+            <Navigation className="h-4 w-4 text-emerald-600" />
+            야간 안전 경로
+          </span>
+          <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500">
+            {mobileExpanded ? (
+              <>
+                접기 <ChevronDown className="h-4 w-4" />
+              </>
+            ) : (
+              <>
+                열기 <ChevronUp className="h-4 w-4" />
+              </>
+            )}
+          </span>
+        </button>
+
+        <div
+          className={`custom-scrollbar flex flex-col gap-3 overflow-y-auto p-4 lg:flex lg:h-full ${
+            mobileExpanded ? "max-h-[58vh]" : "hidden"
+          }`}
+        >
+          {/* 일반(주간) 길찾기 vs 야간 안전 경로 안내 + 선 색상 범례 */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2">
+            <button
+              type="button"
+              onClick={() => setShowGuide((v) => !v)}
+              className="flex w-full items-center justify-between text-[11px] font-bold text-slate-700"
+            >
+              <span>일반 길찾기와의 차이 · 선 색상 범례</span>
+              {showGuide ? (
+                <ChevronUp className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" />
+              )}
+            </button>
+            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[10px] font-semibold">
+              <span className="inline-flex items-center gap-1 text-emerald-700">
+                <span className="h-1.5 w-4 rounded-full bg-emerald-500" />
+                안전·밝음
+              </span>
+              <span className="inline-flex items-center gap-1 text-amber-700">
+                <span className="h-1.5 w-4 rounded-full bg-amber-500" />
+                주의·보통
+              </span>
+              <span className="inline-flex items-center gap-1 text-red-700">
+                <span className="h-1.5 w-4 rounded-full bg-red-500" />
+                야간 사각지대
+              </span>
+            </div>
+            {showGuide && (
+              <div className="mt-2 space-y-1 border-t border-slate-200 pt-2 text-[10px] leading-relaxed text-slate-600">
+                <p>
+                  일반 길찾기는 최단 거리·시간만 안내하지만,{" "}
+                  <strong>야간 안전 경로</strong>는 도보 후보를 약 45m 구간으로
+                  나누어 ① 밤길 범죄주의·여성밤길 위험도 ② 골목길 보안등(조도)
+                  ③ CCTV·안전비상벨 커버리지를 합산해 어둡고 위험한 사각지대를
+                  덜 지나는 길을 우선 추천합니다.
+                </p>
+                <p className="text-slate-400">
+                  ※ 보안등은 도로 폭 12m 미만 골목길 기준(대로변 가로등 미포함)
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* 빠른 프리셋 (힘 뺀 회색 소형 칩) */}
+          <div className="flex flex-wrap gap-1.5">
+            {QUICK_PRESETS.map((p) => (
+              <button
+                key={p.label}
+                type="button"
+                onClick={() => {
+                  setPickMode(null);
+                  setOrigin(p.origin);
+                  setDestination(p.destination);
+                }}
+                className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-700 transition hover:bg-slate-200"
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+
+          {/* 통합 출발·도착 입력 박스 (세로 점선 + 우측 스왑) */}
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-2">
+              <div className="flex flex-col items-center py-2 pl-1">
+                <span className="h-2.5 w-2.5 rounded-full bg-[#059669]" />
+                <span className="my-1 h-6 w-px border-l border-dashed border-slate-300" />
+                <span className="h-2.5 w-2.5 rounded-full bg-[#111827]" />
+              </div>
+
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <PointSearchBox
+                  placeholder="출발지 검색"
+                  value={origin}
+                  badgeText="출발"
+                  badgeClass="bg-slate-100 text-slate-700"
+                  onSelect={setOrigin}
+                />
+                <PointSearchBox
+                  placeholder="도착지 검색"
+                  value={destination}
+                  badgeText="도착"
+                  badgeClass="bg-slate-100 text-slate-700"
+                  onSelect={setDestination}
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={handleSwap}
+                aria-label="출발·도착 바꾸기"
+                className="shrink-0 rounded-lg p-1.5 text-[#6B7280] hover:bg-slate-100 hover:text-[#111827]"
+              >
+                <ArrowUpDown className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-3 px-1 text-[11px] font-medium text-[#4B5563]">
+              <button
+                type="button"
+                onClick={handleMyLocationOrigin}
+                className="inline-flex items-center gap-1 hover:text-[#111827]"
+              >
+                <LocateFixed className="h-3 w-3" />
+                내 위치 출발
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setPickMode((m) => (m === "origin" ? null : "origin"))
+                }
+                className={
+                  pickMode === "origin"
+                    ? "font-bold text-[#059669]"
+                    : "hover:text-[#111827]"
+                }
+              >
+                지도에서 출발
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setPickMode((m) =>
+                    m === "destination" ? null : "destination"
+                  )
+                }
+                className={
+                  pickMode === "destination"
+                    ? "font-bold text-[#111827]"
+                    : "hover:text-[#111827]"
+                }
+              >
+                지도에서 도착
+              </button>
+            </div>
+          </div>
+
+          {isLongDetour && (
+            <p className="rounded-lg bg-[#F9FAFB] px-2.5 py-1.5 text-[11px] text-[#D97706]">
+              철도·역사 단절 등으로 실제보다 돌아갈 수 있습니다 — 출구를 지도에서
+              직접 찍어 보세요.
+            </p>
+          )}
+
+          {error && (
+            <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+              {error}
+            </div>
+          )}
+
+          {isLoading && (
+            <div className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 py-6 text-xs font-medium text-slate-600">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              보행 후보 경로와 방범 커버리지를 분석 중입니다...
+            </div>
+          )}
+
+          {/* 경로 비교 카드 */}
+          {!isLoading && routeData && (
+            <div className="space-y-2.5">
+              {routeData.comparison && !routeData.comparison.isSameRoute && (
+                <div className="flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-semibold text-emerald-800">
+                  <ShieldCheck className="h-4 w-4 shrink-0" />
+                  <span>
+                    최단 경로보다 +{routeData.comparison.extraMinutes}분 더
+                    걸리지만 안전 점수 +{routeData.comparison.scoreDiff}점
+                    {routeData.comparison.darkSpotReduction > 0
+                      ? ` · 사각지대 ${routeData.comparison.darkSpotReduction}구간 감소`
+                      : ""}
+                  </span>
+                </div>
+              )}
+
+              {routeData.routes.map((route) => {
+                const isSelected = route.id === selectedRoute?.id;
+                const isRec = route.label === "recommended";
+                return (
+                  <button
+                    key={route.id}
+                    type="button"
+                    onClick={() => setSelectedRouteId(route.id)}
+                    className={`w-full rounded-xl bg-white p-3 text-left transition ${
+                      isSelected
+                        ? "border-[1.5px] border-[#111827]"
+                        : "border border-slate-200 hover:border-slate-300"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`text-[11px] font-bold ${
+                          isRec ? "text-[#059669]" : "text-[#4B5563]"
+                        }`}
+                      >
+                        {route.labelText}
+                      </span>
+                      <span className="text-xs font-bold tabular-nums text-[#111827]">
+                        안전 {route.score}점 ({route.grade})
+                      </span>
+                    </div>
+
+                    <div className="mt-1 flex items-baseline justify-between gap-2 tabular-nums">
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="text-xl font-bold text-[#111827]">
+                          {route.durationMinutes}분
+                        </span>
+                        <span className="text-xs text-[#6B7280]">
+                          {route.distanceMeters.toLocaleString()}m
+                        </span>
+                      </div>
+                      <span className="text-[11px] font-medium text-[#DC2626]">
+                        사각지대 {route.darkSpotCount}구간
+                      </span>
+                    </div>
+
+                    <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-slate-100">
+                      <div
+                        className="h-full rounded-full transition-all"
+                        style={{
+                          width: `${route.score}%`,
+                          backgroundColor: isRec ? "#059669" : "#475569",
+                        }}
+                      />
+                    </div>
+
+                    <p className="mt-1.5 text-[11px] tabular-nums text-[#6B7280]">
+                      보안등 {route.lightCoverage}% · CCTV {route.cctvCoverage}%
+                      · 비상벨 {route.bellCoverage}%
+                    </p>
+                  </button>
+                );
+              })}
+
+              <button
+                type="button"
+                onClick={() => void handleCopyLink()}
+                className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                {copiedLink ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-emerald-600" />
+                    <span className="text-emerald-700">경로 링크 복사됨</span>
+                  </>
+                ) : (
+                  <>
+                    <Link2 className="h-3.5 w-3.5" />
+                    <span>경로 링크 복사</span>
+                  </>
+                )}
+              </button>
+            </div>
+          )}
+
+          {!isLoading && !routeData && !error && (
+            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/60 p-5 text-center text-xs text-slate-500">
+              상단 프리셋을 누르거나 출발지·도착지를 입력해 야간 안전 경로를
+              비교해 보세요.
+            </div>
+          )}
+
+          <p className="mt-auto pt-2 text-[10px] leading-relaxed text-slate-400">
+            공공 방범·범죄주의 데이터 기반 참고용 경로이며 실제 통행 시 현장
+            조도와 보행 환경을 확인하세요.
+          </p>
+        </div>
+      </aside>
+    </main>
+  );
+}

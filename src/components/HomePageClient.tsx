@@ -1,0 +1,806 @@
+"use client";
+
+import { MousePointerClick } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { NeighborhoodCompareView } from "@/components/compare/NeighborhoodCompareView";
+import { Header } from "@/components/layout/Header";
+import { SearchBar } from "@/components/layout/SearchBar";
+import { MapLegend } from "@/components/map/MapLegend";
+import { SafetyMapWrapper } from "@/components/map/SafetyMapWrapper";
+import { SafetyScorePanel } from "@/components/report/SafetyScorePanel";
+import { NightRouteView } from "@/components/route/NightRouteView";
+import { formatRadiusLabel } from "@/lib/safety/scoring";
+import { buildCompareShareUrl, buildSingleShareUrl } from "@/lib/shareCard";
+import type {
+  AppTab,
+  BaseMapKey,
+  ChildAccidentZone,
+  ChildShelter,
+  CompareLocation,
+  CrimeStatsSubtypeKey,
+  CrimeSubtypeKey,
+  LatLng,
+  MapMode,
+  RoutePoint,
+  SafetyCategory,
+  SafetyScoreResponse,
+  SchoolZoneItem,
+  WmsLayerKey,
+} from "@/types/safety";
+
+/** 초기 기본 위치 (강남역 일대 - 위치 권한 거부/미지원 시 폴백) */
+const DEFAULT_CENTER: LatLng = {
+  lat: 37.497942,
+  lng: 127.027621,
+};
+const DEFAULT_LOCATION_NAME = "강남역";
+const DEFAULT_RADIUS_METERS = 500;
+const SAVED_LOCATION_STORAGE_KEY = "safe-neighborhood-default-location";
+
+const BASE_MAP_OPTIONS: Array<{
+  key: BaseMapKey;
+  label: string;
+  vworldOnly?: boolean;
+}> = [
+  { key: "base", label: "일반", vworldOnly: true },
+  { key: "gray", label: "회색", vworldOnly: true },
+  { key: "midnight", label: "야간", vworldOnly: true },
+  { key: "satellite", label: "위성", vworldOnly: true },
+  { key: "osm", label: "OSM" },
+];
+
+export interface InitialRouteState {
+  tab: AppTab;
+  mapMode?: MapMode;
+  hasExplicitCoords: boolean;
+  center?: LatLng;
+  locationName?: string;
+  radiusMeters?: number;
+  crimeType?: CrimeSubtypeKey;
+  compareA?: CompareLocation | null;
+  compareB?: CompareLocation | null;
+  routeOrigin?: RoutePoint | null;
+  routeDestination?: RoutePoint | null;
+}
+
+/**
+ * 동네 안전 지도 & 동네 비교(A vs B) 메인 클라이언트
+ */
+export function HomePageClient({
+  initialState,
+}: {
+  initialState: InitialRouteState;
+}) {
+  const [activeTab, setActiveTab] = useState<AppTab>(initialState.tab);
+  const [center, setCenter] = useState<LatLng>(
+    initialState.center ?? DEFAULT_CENTER
+  );
+  const [locationName, setLocationName] = useState<string | undefined>(
+    initialState.hasExplicitCoords
+      ? initialState.locationName
+      : DEFAULT_LOCATION_NAME
+  );
+  const [radiusMeters, setRadiusMeters] = useState<number>(
+    initialState.radiusMeters ?? DEFAULT_RADIUS_METERS
+  );
+  const [debouncedRadius, setDebouncedRadius] = useState<number>(
+    initialState.radiusMeters ?? DEFAULT_RADIUS_METERS
+  );
+  const [crimeType, setCrimeType] = useState<CrimeSubtypeKey>(
+    initialState.crimeType ?? "all"
+  );
+  const [crimeStatsType, setCrimeStatsType] =
+    useState<CrimeStatsSubtypeKey>("off");
+  const [mapMode, setMapMode] = useState<MapMode>(
+    initialState.mapMode ?? "default"
+  );
+  const [childAccidents, setChildAccidents] = useState<ChildAccidentZone[]>([]);
+  const [childAccidentStatus, setChildAccidentStatus] = useState<{
+    pedestrian: string;
+    schoolzone: string;
+    pedestrianYear: string | null;
+    schoolzoneYear: string | null;
+  }>();
+  const [childShelters, setChildShelters] = useState<ChildShelter[]>([]);
+  const [shelterAvailable, setShelterAvailable] = useState(false);
+  const [shelterReason, setShelterReason] = useState<string | undefined>();
+  const [schoolZones, setSchoolZones] = useState<SchoolZoneItem[]>([]);
+  const [schoolZoneAvailable, setSchoolZoneAvailable] = useState(false);
+
+  // 동네 비교 (A vs B) 상태
+  const [compareA, setCompareA] = useState<CompareLocation | null>(
+    initialState.compareA ?? null
+  );
+  const [compareB, setCompareB] = useState<CompareLocation | null>(
+    initialState.compareB ?? null
+  );
+
+  const [report, setReport] = useState<SafetyScoreResponse | null>(null);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+
+  // 현재 위치 탐색 상태 및 오차 범위 (미터)
+  const [isLocating, setIsLocating] = useState<boolean>(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
+  const [locationAccuracy, setLocationAccuracy] = useState<number | null>(null);
+  const [savedDefaultLoc, setSavedDefaultLoc] =
+    useState<CompareLocation | null>(null);
+  const didAutoLocateRef = useRef<boolean>(false);
+  const scoreAbortRef = useRef<AbortController | null>(null);
+
+  // 지도 레이어별 표시/숨김 상태
+  const [visibility, setVisibility] = useState<
+    Record<SafetyCategory, boolean>
+  >({
+    crime: true,
+    flood: true,
+    cctv: true,
+    streetLight: true,
+    emergencyBell: true,
+  });
+
+  // 생활안전지도 WMS 이미지 오버레이 표시 상태 (범죄주의구간(전체) 기본 ON)
+  const [wmsVisibility, setWmsVisibility] = useState<
+    Record<WmsLayerKey, boolean>
+  >({
+    crimeTotal: (initialState.mapMode ?? "default") !== "child",
+    womenNight: false,
+    floodTrace: false,
+    kidCrime: (initialState.mapMode ?? "default") === "child",
+    crimeStats: false,
+  });
+
+  // WMS 타일 오류 메시지
+  const [wmsErrors, setWmsErrors] = useState<
+    Partial<Record<WmsLayerKey, string>>
+  >({});
+
+  // 배경지도 상태 (초기 기본값은 OSM, 브이월드 키가 있으면 우상단 전환 버튼 활성화)
+  const [vworldAvailable, setVworldAvailable] = useState<boolean>(false);
+  const [baseMap, setBaseMap] = useState<BaseMapKey>("osm");
+  const [mobileBaseMapOpen, setMobileBaseMapOpen] = useState<boolean>(false);
+
+  // 슬라이더 드래그 시 과도한 API 호출 방지를 위한 디바운스 (280ms)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedRadius(radiusMeters);
+    }, 280);
+    return () => clearTimeout(timer);
+  }, [radiusMeters]);
+
+  // 주소창 URL 조용히 동기화 (window.history.replaceState)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (activeTab === "compare" && compareA && compareB) {
+      const nextUrl = buildCompareShareUrl({
+        a: compareA,
+        b: compareB,
+        radius: debouncedRadius,
+        crimeType,
+      });
+      window.history.replaceState(null, "", nextUrl);
+    } else if (activeTab === "score") {
+      const baseShare = buildSingleShareUrl({
+        lat: center.lat,
+        lng: center.lng,
+        radius: debouncedRadius,
+        crimeType,
+        name: locationName,
+      });
+      const u = new URL(baseShare);
+      if (mapMode === "child") u.searchParams.set("mode", "child");
+      window.history.replaceState(null, "", `${u.pathname}${u.search}`);
+    }
+  }, [
+    activeTab,
+    center.lat,
+    center.lng,
+    debouncedRadius,
+    crimeType,
+    locationName,
+    mapMode,
+    compareA,
+    compareB,
+  ]);
+
+  // 아이·학부모 모드일 때만 어린이 사고다발지역 + 아동안전지킴이집 조회
+  useEffect(() => {
+    if (mapMode !== "child" || activeTab !== "score") return;
+    const ac = new AbortController();
+    void Promise.all([
+      fetch(
+        `/api/child-accidents?lat=${center.lat}&lng=${center.lng}&radius=${debouncedRadius}`,
+        { signal: ac.signal }
+      ).then((r) => r.json()),
+      fetch(
+        `/api/child-shelters?lat=${center.lat}&lng=${center.lng}&radius=${debouncedRadius}`,
+        { signal: ac.signal }
+      ).then((r) => r.json()),
+    ])
+      .then(([acc, sh]) => {
+        if (ac.signal.aborted) return;
+        setChildAccidents([...(acc.pedestrian ?? []), ...(acc.schoolzone ?? [])]);
+        setChildAccidentStatus(acc.status);
+        setSchoolZones(acc.schoolZones ?? []);
+        setSchoolZoneAvailable(Boolean(acc.schoolZoneAvailable));
+        setShelterAvailable(Boolean(sh.available));
+        setShelterReason(sh.reason);
+        setChildShelters(sh.shelters ?? []);
+      })
+      .catch(() => {});
+    return () => ac.abort();
+  }, [mapMode, activeTab, center.lat, center.lng, debouncedRadius]);
+
+  const handleChangeMapMode = useCallback((nextMode: MapMode) => {
+    setMapMode(nextMode);
+    setWmsVisibility((prev) => ({
+      ...prev,
+      crimeTotal: nextMode === "default",
+      kidCrime: nextMode === "child",
+    }));
+  }, []);
+
+  // 브이월드 프록시 사용 가능 여부만 확인 (기본값 OSM 유지)
+  useEffect(() => {
+    void fetch("/api/vworld-tile?check=1")
+      .then((res) => res.json())
+      .then((data: { available?: boolean }) => {
+        if (data.available) {
+          setVworldAvailable(true);
+        }
+      })
+      .catch(() => {
+        setVworldAvailable(false);
+      });
+  }, []);
+
+  // 좌표 → 실제 행정동/법정동 이름 변환 (카카오 역지오코딩)
+  const resolveDongName = useCallback(
+    async (coords: LatLng, prefix?: string): Promise<string | undefined> => {
+      try {
+        const res = await fetch(
+          `/api/reverse-geocode?lat=${coords.lat}&lng=${coords.lng}`
+        );
+        if (!res.ok) return undefined;
+        const data = (await res.json()) as { name?: string | null };
+        if (!data.name) return undefined;
+        return prefix ? `${prefix} · ${data.name}` : data.name;
+      } catch {
+        return undefined;
+      }
+    },
+    []
+  );
+
+  // /api/safety-score 조회 함수 (연속 클릭/슬라이더 조작 시 이전 요청 AbortController 취소)
+  const fetchSafetyScore = useCallback(
+    async (
+      targetCenter: LatLng,
+      targetRadius: number,
+      targetCrimeType: CrimeSubtypeKey,
+      targetName?: string
+    ) => {
+      scoreAbortRef.current?.abort();
+      const controller = new AbortController();
+      scoreAbortRef.current = controller;
+
+      setIsLoading(true);
+      setError(null);
+
+      try {
+        const params = new URLSearchParams({
+          lat: String(targetCenter.lat),
+          lng: String(targetCenter.lng),
+          radius: String(targetRadius),
+          crimeType: targetCrimeType,
+        });
+        if (targetName) {
+          params.set("locationName", targetName);
+        }
+
+        const response = await fetch(`/api/safety-score?${params.toString()}`, {
+          signal: controller.signal,
+        });
+        if (!response.ok) {
+          const body = (await response.json().catch(() => ({}))) as {
+            error?: string;
+          };
+          throw new Error(body.error ?? `요청 실패 (HTTP ${response.status})`);
+        }
+
+        const data = (await response.json()) as SafetyScoreResponse;
+        if (controller.signal.aborted) return;
+
+        if (data.dataSource === "mock") {
+          console.warn("[SafeMap Fallback] Mock 데이터로 전환됨:", {
+            location:
+              data.locationName ?? `${targetCenter.lat},${targetCenter.lng}`,
+            fallbackReason: data.fallbackReason,
+            debugInfo: data.debugInfo,
+          });
+        }
+        setReport(data);
+        if (data.locationName && !targetName) {
+          setLocationName(data.locationName);
+        }
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") {
+          return;
+        }
+        setError(
+          err instanceof Error
+            ? err.message
+            : "데이터를 가져오는 중 오류가 발생했습니다."
+        );
+      } finally {
+        if (scoreAbortRef.current === controller) {
+          setIsLoading(false);
+        }
+      }
+    },
+    []
+  );
+
+  // 중심 좌표, 반경(디바운스), 범죄 유형이 바뀔 때마다 재계산
+  useEffect(() => {
+    void fetchSafetyScore(center, debouncedRadius, crimeType, locationName);
+    // locationName을 의존성에 넣으면 역지오코딩 세팅 시 중복 호출되므로 제외
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [center, debouncedRadius, crimeType, fetchSafetyScore]);
+
+  // 브라우저 현재 위치 요청
+  const requestCurrentLocation = useCallback(
+    (isAuto = false) => {
+      if (typeof navigator === "undefined" || !navigator.geolocation) {
+        if (!isAuto) {
+          setLocationError("이 브라우저에서는 위치 정보를 지원하지 않습니다.");
+        }
+        return;
+      }
+
+      setIsLocating(true);
+      setLocationError(null);
+
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const coords: LatLng = {
+            lat: Number(pos.coords.latitude.toFixed(6)),
+            lng: Number(pos.coords.longitude.toFixed(6)),
+          };
+          const acc = Number.isFinite(pos.coords.accuracy)
+            ? pos.coords.accuracy
+            : null;
+          setIsLocating(false);
+          setLocationAccuracy(acc);
+          setLocationName("내 위치");
+          setCenter(coords);
+
+          void resolveDongName(coords, "내 위치").then((resolved) => {
+            if (resolved) {
+              setLocationName(resolved);
+              setReport((prev) =>
+                prev &&
+                Math.abs(prev.center.lat - coords.lat) < 0.0001 &&
+                Math.abs(prev.center.lng - coords.lng) < 0.0001
+                  ? { ...prev, locationName: resolved }
+                  : prev
+              );
+            }
+          });
+        },
+        (err) => {
+          setIsLocating(false);
+          if (!isAuto) {
+            if (err.code === err.PERMISSION_DENIED) {
+              setLocationError(
+                "위치 권한이 차단되어 있습니다. 브라우저 설정에서 허용해 주세요."
+              );
+            } else if (err.code === err.TIMEOUT) {
+              setLocationError("현재 위치를 찾는 시간이 초과되었습니다.");
+            } else {
+              setLocationError("현재 위치를 가져오지 못했습니다.");
+            }
+          }
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 10000,
+          maximumAge: 0,
+        }
+      );
+    },
+    [resolveDongName]
+  );
+
+  const handleSyncRouteUrl = useCallback(
+    (o: RoutePoint | null, d: RoutePoint | null) => {
+      if (typeof window === "undefined") return;
+      const qs = new URLSearchParams({ tab: "route" });
+      if (o) {
+        qs.set("oLat", o.lat.toFixed(5));
+        qs.set("oLng", o.lng.toFixed(5));
+        qs.set("oName", o.name);
+      }
+      if (d) {
+        qs.set("dLat", d.lat.toFixed(5));
+        qs.set("dLng", d.lng.toFixed(5));
+        qs.set("dName", d.name);
+      }
+      window.history.replaceState(null, "", `/?${qs.toString()}`);
+    },
+    []
+  );
+
+  // 초기 진입 우선순위: URL 공유 좌표 > 저장된 기본 위치 > 브라우저 내 위치 > 강남역 폴백
+  useEffect(() => {
+    if (didAutoLocateRef.current) return;
+    didAutoLocateRef.current = true;
+
+    let stored: CompareLocation | null = null;
+    try {
+      const raw = window.localStorage.getItem(SAVED_LOCATION_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<CompareLocation>;
+        if (
+          typeof parsed.lat === "number" &&
+          typeof parsed.lng === "number" &&
+          Number.isFinite(parsed.lat) &&
+          Number.isFinite(parsed.lng)
+        ) {
+          stored = {
+            lat: parsed.lat,
+            lng: parsed.lng,
+            name: parsed.name?.trim() || "저장된 기본 위치",
+          };
+          setSavedDefaultLoc(stored);
+        }
+      }
+    } catch {
+      // localStorage 접근 불가 무시
+    }
+
+    if (
+      initialState.hasExplicitCoords ||
+      initialState.tab === "compare" ||
+      initialState.tab === "nightRoute"
+    ) {
+      return;
+    }
+
+    if (stored) {
+      setLocationAccuracy(null);
+      setLocationName(stored.name);
+      setCenter({ lat: stored.lat, lng: stored.lng });
+      return;
+    }
+
+    requestCurrentLocation(true);
+  }, [initialState.hasExplicitCoords, initialState.tab, requestCurrentLocation]);
+
+  // 지도 직접 클릭 / 핀 드래그 핸들러 (오차 원 숨김 + 카카오 역지오코딩)
+  const handleMapClick = useCallback(
+    (coords: LatLng) => {
+      setLocationError(null);
+      setLocationAccuracy(null);
+      setLocationName(undefined);
+      setCenter(coords);
+
+      void resolveDongName(coords).then((resolved) => {
+        if (resolved) {
+          setLocationName(resolved);
+          setReport((prev) =>
+            prev &&
+            Math.abs(prev.center.lat - coords.lat) < 0.0001 &&
+            Math.abs(prev.center.lng - coords.lng) < 0.0001
+              ? { ...prev, locationName: resolved }
+              : prev
+          );
+        }
+      });
+    },
+    [resolveDongName]
+  );
+
+  const handleSelectLocation = useCallback(
+    (loc: { lat: number; lng: number; name: string }) => {
+      setLocationError(null);
+      setLocationAccuracy(null);
+      setLocationName(loc.name);
+      setCenter({ lat: loc.lat, lng: loc.lng });
+    },
+    []
+  );
+
+  const handleSaveDefaultLocation = useCallback(() => {
+    const loc: CompareLocation = {
+      lat: Number(center.lat.toFixed(6)),
+      lng: Number(center.lng.toFixed(6)),
+      name: report?.locationName ?? locationName ?? "저장된 기본 위치",
+    };
+    try {
+      window.localStorage.setItem(
+        SAVED_LOCATION_STORAGE_KEY,
+        JSON.stringify(loc)
+      );
+      setSavedDefaultLoc(loc);
+    } catch {
+      // 무시
+    }
+  }, [center.lat, center.lng, locationName, report?.locationName]);
+
+  const handleClearDefaultLocation = useCallback(() => {
+    try {
+      window.localStorage.removeItem(SAVED_LOCATION_STORAGE_KEY);
+    } catch {
+      // 무시
+    }
+    setSavedDefaultLoc(null);
+  }, []);
+
+  const isDefaultSaved = Boolean(
+    savedDefaultLoc &&
+      Math.abs(savedDefaultLoc.lat - center.lat) < 0.0002 &&
+      Math.abs(savedDefaultLoc.lng - center.lng) < 0.0002
+  );
+
+  const handleViewOnMap = useCallback((loc: CompareLocation) => {
+    setLocationName(loc.name);
+    setCenter({ lat: loc.lat, lng: loc.lng });
+    setActiveTab("score");
+  }, []);
+
+  const handleToggleCategory = useCallback((category: SafetyCategory) => {
+    setVisibility((prev) => ({
+      ...prev,
+      [category]: !prev[category],
+    }));
+  }, []);
+
+  const handleToggleWms = useCallback((layerKey: WmsLayerKey) => {
+    setWmsVisibility((prev) => {
+      const next = !prev[layerKey];
+      if (!next) {
+        setWmsErrors((errs) => {
+          const copy = { ...errs };
+          delete copy[layerKey];
+          return copy;
+        });
+      }
+      return { ...prev, [layerKey]: next };
+    });
+  }, []);
+
+  const handleWmsError = useCallback((layerKey: WmsLayerKey, message: string) => {
+    setWmsErrors((prev) => ({ ...prev, [layerKey]: message }));
+  }, []);
+
+  const radiusLabel = formatRadiusLabel(radiusMeters);
+
+  return (
+    <div className="flex min-h-screen flex-col bg-slate-50">
+      <Header
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        radiusMeters={radiusMeters}
+        dataSource={report?.dataSource}
+        fallbackReason={report?.fallbackReason}
+      />
+
+      {activeTab === "nightRoute" ? (
+        <NightRouteView
+          initialOrigin={initialState.routeOrigin ?? null}
+          initialDestination={initialState.routeDestination ?? null}
+          onSyncRouteUrl={handleSyncRouteUrl}
+        />
+      ) : activeTab === "compare" ? (
+        <NeighborhoodCompareView
+          currentMapLocation={{
+            name: report?.locationName ?? locationName ?? "현재 지도 위치",
+            lat: center.lat,
+            lng: center.lng,
+          }}
+          radiusMeters={radiusMeters}
+          onChangeRadius={setRadiusMeters}
+          crimeType={crimeType}
+          onChangeCrimeType={setCrimeType}
+          locationA={compareA}
+          locationB={compareB}
+          onChangeLocationA={setCompareA}
+          onChangeLocationB={setCompareB}
+          onViewOnMap={handleViewOnMap}
+        />
+      ) : (
+        <main className="mx-auto flex h-[calc(100dvh-3.5rem)] w-full max-w-[1600px] flex-col overflow-hidden bg-white lg:grid lg:grid-cols-[1fr_390px] xl:grid-cols-[1fr_410px]">
+          {/* 좌측/중앙 지도 뷰 영역 */}
+          <section className="relative min-h-[320px] w-full flex-1 overflow-hidden bg-[#F9FAFB] lg:min-h-0">
+            {/* 지도는 absolute inset-0 z-0 으로 부모 section의 실제 픽셀 높이를 그대로 채움 */}
+            <div className="absolute inset-0 z-0 h-full w-full">
+              <SafetyMapWrapper
+                center={center}
+                radiusMeters={radiusMeters}
+                features={report?.features ?? []}
+                baseMap={baseMap}
+                vworldAvailable={vworldAvailable}
+                visibility={visibility}
+                wmsVisibility={wmsVisibility}
+                crimeType={crimeType}
+                crimeStatsType={crimeStatsType}
+                mapMode={mapMode}
+                childAccidents={childAccidents}
+                childShelters={childShelters}
+                schoolZones={schoolZones}
+                dataSource={report?.dataSource}
+                onWmsError={handleWmsError}
+                onMapClick={handleMapClick}
+                locationAccuracy={locationAccuracy}
+                locationName={report?.locationName ?? locationName}
+              />
+            </div>
+
+            {/* 상단 플로팅 검색바 + 모드 토글 (기본·밤길 ↔ 아이·학부모) */}
+            <div className="pointer-events-none absolute top-3 left-3 right-3 z-[400] max-w-lg sm:top-4 sm:left-4">
+              <div className="pointer-events-auto space-y-1.5">
+                <SearchBar
+                  onSelectLocation={handleSelectLocation}
+                  onRequestCurrentLocation={() => requestCurrentLocation(false)}
+                  isLocating={isLocating}
+                  locationError={locationError}
+                  currentLocationName={report?.locationName ?? locationName}
+                />
+                <div className="inline-flex items-center gap-0.5 rounded-full border border-slate-200/90 bg-white/95 p-0.5 shadow-[0_2px_8px_rgba(15,23,42,0.08)] backdrop-blur">
+                  <button
+                    type="button"
+                    onClick={() => handleChangeMapMode("default")}
+                    className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                      mapMode === "default"
+                        ? "bg-[#2563EB] text-white"
+                        : "text-[#4B5563] hover:bg-slate-100"
+                    }`}
+                  >
+                    기본·밤길
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleChangeMapMode("child")}
+                    className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                      mapMode === "child"
+                        ? "bg-[#0F766E] text-white"
+                        : "text-[#4B5563] hover:bg-slate-100"
+                    }`}
+                  >
+                    아이·학부모
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* 데스크톱(md+) 우상단 배경지도 전환 + 지도 클릭 안내 칩 */}
+            <div className="pointer-events-none absolute top-4 right-4 z-[400] hidden flex-col items-end gap-2 md:flex">
+              <div className="pointer-events-auto flex items-center gap-0.5 rounded-full border border-slate-200/90 bg-white/95 p-1 shadow-[0_2px_8px_rgba(15,23,42,0.08)] backdrop-blur">
+                {BASE_MAP_OPTIONS.filter(
+                  (opt) => !opt.vworldOnly || vworldAvailable
+                ).map((opt) => {
+                  const isActive = baseMap === opt.key;
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => setBaseMap(opt.key)}
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                        isActive
+                          ? "bg-slate-900 text-white shadow-xs"
+                          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="hidden items-center gap-1.5 rounded-full border border-slate-200 bg-white/95 px-3 py-1.5 text-xs font-medium text-slate-600 shadow-sm backdrop-blur xl:flex">
+                <MousePointerClick className="h-3.5 w-3.5 text-sky-600" />
+                <span>지도를 클릭해 반경 {radiusLabel} 분석</span>
+              </div>
+            </div>
+
+            {/* 모바일(< md) 우하단 배경지도 단일 토글 버튼 (검색창 겹침 완전 해소) */}
+            <div className="pointer-events-none absolute right-3 bottom-3 z-[400] md:hidden">
+              <div className="pointer-events-auto relative">
+                {mobileBaseMapOpen && (
+                  <div className="absolute right-0 bottom-full mb-2 flex flex-col gap-1 rounded-2xl border border-slate-200 bg-white/95 p-1.5 shadow-xl backdrop-blur">
+                    {BASE_MAP_OPTIONS.filter(
+                      (opt) => !opt.vworldOnly || vworldAvailable
+                    ).map((opt) => {
+                      const isActive = baseMap === opt.key;
+                      return (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          onClick={() => {
+                            setBaseMap(opt.key);
+                            setMobileBaseMapOpen(false);
+                          }}
+                          className={`whitespace-nowrap rounded-xl px-3 py-1.5 text-left text-xs font-semibold transition ${
+                            isActive
+                              ? "bg-slate-900 text-white"
+                              : "text-slate-700 hover:bg-slate-100"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setMobileBaseMapOpen((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/90 bg-white/95 px-3 py-2 text-xs font-bold text-slate-800 shadow-[0_2px_8px_rgba(15,23,42,0.08)] backdrop-blur"
+                >
+                  <span>
+                    지도:{" "}
+                    {BASE_MAP_OPTIONS.find((o) => o.key === baseMap)?.label ??
+                      "OSM"}
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            {/* 좌하단 레이어 범례 필터 */}
+            <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-[400] sm:right-auto sm:bottom-4 sm:left-4">
+              <div className="pointer-events-auto">
+                <MapLegend
+                  visibility={visibility}
+                  onToggleCategory={handleToggleCategory}
+                  wmsVisibility={wmsVisibility}
+                  onToggleWms={handleToggleWms}
+                  crimeType={crimeType}
+                  onChangeCrimeType={setCrimeType}
+                  crimeStatsType={crimeStatsType}
+                  onChangeCrimeStatsType={setCrimeStatsType}
+                  mapMode={mapMode}
+                  wmsErrors={wmsErrors}
+                  counts={report?.counts}
+                />
+              </div>
+            </div>
+          </section>
+
+          {/* 우측 안전 분석 패널 (모바일: 하단 접이식 바텀시트) */}
+          <div className="shrink-0 lg:min-h-0">
+            <SafetyScorePanel
+              report={report}
+              isLoading={isLoading}
+              error={error}
+              radiusMeters={radiusMeters}
+              onChangeRadius={setRadiusMeters}
+              crimeType={crimeType}
+              mapMode={mapMode}
+              childAccidents={childAccidents}
+              childAccidentStatus={childAccidentStatus}
+              childShelters={childShelters}
+              shelterAvailable={shelterAvailable}
+              shelterReason={shelterReason}
+              schoolZones={schoolZones}
+              schoolZoneAvailable={schoolZoneAvailable}
+              onFocusZone={(z) => setCenter({ lat: z.lat, lng: z.lng })}
+              locationAccuracy={locationAccuracy}
+              isDefaultSaved={isDefaultSaved}
+              onSaveDefaultLocation={handleSaveDefaultLocation}
+              onClearDefaultLocation={handleClearDefaultLocation}
+              onRetry={() =>
+                void fetchSafetyScore(
+                  center,
+                  debouncedRadius,
+                  crimeType,
+                  locationName
+                )
+              }
+            />
+          </div>
+        </main>
+      )}
+    </div>
+  );
+}
