@@ -36,6 +36,7 @@ const DEFAULT_CENTER: LatLng = {
 const DEFAULT_LOCATION_NAME = "강남역";
 const DEFAULT_RADIUS_METERS = 500;
 const SAVED_LOCATION_STORAGE_KEY = "safe-neighborhood-default-location";
+const AUTO_GEO_TRIED_KEY = "safety_auto_geo_tried";
 
 const BASE_MAP_OPTIONS: Array<{
   key: BaseMapKey;
@@ -159,6 +160,10 @@ export function HomePageClient({
   const [vworldAvailable, setVworldAvailable] = useState<boolean>(false);
   const [baseMap, setBaseMap] = useState<BaseMapKey>("osm");
   const [mobileBaseMapOpen, setMobileBaseMapOpen] = useState<boolean>(false);
+  // 초기 자동 위치 확인이 끝날 때까지 기본 지역(강남역) 중복 fetch 방지
+  const [readyToFetch, setReadyToFetch] = useState<boolean>(
+    initialState.hasExplicitCoords || initialState.tab !== "score"
+  );
 
   // 슬라이더 드래그 시 과도한 API 호출 방지를 위한 디바운스 (280ms)
   useEffect(() => {
@@ -341,12 +346,13 @@ export function HomePageClient({
     []
   );
 
-  // 중심 좌표, 반경(디바운스), 범죄 유형이 바뀔 때마다 재계산
+  // 중심 좌표, 반경(디바운스), 범죄 유형이 바뀔 때마다 재계산 (초기 자동 위치 대기 중에는 보류)
   useEffect(() => {
+    if (!readyToFetch) return;
     void fetchSafetyScore(center, debouncedRadius, crimeType, locationName);
     // locationName을 의존성에 넣으면 역지오코딩 세팅 시 중복 호출되므로 제외
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [center, debouncedRadius, crimeType, fetchSafetyScore]);
+  }, [readyToFetch, center, debouncedRadius, crimeType, fetchSafetyScore]);
 
   // 브라우저 현재 위치 요청
   const requestCurrentLocation = useCallback(
@@ -355,6 +361,7 @@ export function HomePageClient({
         if (!isAuto) {
           setLocationError("이 브라우저에서는 위치 정보를 지원하지 않습니다.");
         }
+        setReadyToFetch(true);
         return;
       }
 
@@ -374,6 +381,7 @@ export function HomePageClient({
           setLocationAccuracy(acc);
           setLocationName("내 위치");
           setCenter(coords);
+          setReadyToFetch(true);
 
           void resolveDongName(coords, "내 위치").then((resolved) => {
             if (resolved) {
@@ -390,23 +398,36 @@ export function HomePageClient({
         },
         (err) => {
           setIsLocating(false);
-          if (!isAuto) {
-            if (err.code === err.PERMISSION_DENIED) {
-              setLocationError(
-                "위치 권한이 차단되어 있습니다. 브라우저 설정에서 허용해 주세요."
-              );
-            } else if (err.code === err.TIMEOUT) {
-              setLocationError("현재 위치를 찾는 시간이 초과되었습니다.");
-            } else {
-              setLocationError("현재 위치를 가져오지 못했습니다.");
+          if (isAuto) {
+            try {
+              window.sessionStorage.setItem(AUTO_GEO_TRIED_KEY, "1");
+            } catch {
+              // sessionStorage 차단 무시
             }
+            setReadyToFetch(true);
+            return;
+          }
+          if (err.code === err.PERMISSION_DENIED) {
+            setLocationError(
+              "브라우저 주소창 설정에서 위치 권한을 허용해 주세요."
+            );
+          } else if (err.code === err.TIMEOUT) {
+            setLocationError("현재 위치를 찾는 시간이 초과되었습니다.");
+          } else {
+            setLocationError("현재 위치를 가져오지 못했습니다.");
           }
         },
-        {
-          enableHighAccuracy: true,
-          timeout: 10000,
-          maximumAge: 0,
-        }
+        isAuto
+          ? {
+              enableHighAccuracy: false,
+              timeout: 5000,
+              maximumAge: 60000,
+            }
+          : {
+              enableHighAccuracy: true,
+              timeout: 10000,
+              maximumAge: 0,
+            }
       );
     },
     [resolveDongName]
@@ -464,6 +485,7 @@ export function HomePageClient({
       initialState.tab === "compare" ||
       initialState.tab === "nightRoute"
     ) {
+      setReadyToFetch(true);
       return;
     }
 
@@ -471,10 +493,44 @@ export function HomePageClient({
       setLocationAccuracy(null);
       setLocationName(stored.name);
       setCenter({ lat: stored.lat, lng: stored.lng });
+      setReadyToFetch(true);
       return;
     }
 
-    requestCurrentLocation(true);
+    // 같은 세션에서 이미 자동 요청을 거절/실패했으면 팝업을 다시 띄우지 않음
+    let alreadyTried = false;
+    try {
+      alreadyTried = window.sessionStorage.getItem(AUTO_GEO_TRIED_KEY) === "1";
+    } catch {
+      alreadyTried = false;
+    }
+    if (alreadyTried || typeof navigator === "undefined" || !navigator.geolocation) {
+      setReadyToFetch(true);
+      return;
+    }
+
+    // Permissions API로 denied 상태 사전 확인 (미지원 브라우저는 바로 요청)
+    if (navigator.permissions?.query) {
+      navigator.permissions
+        .query({ name: "geolocation" })
+        .then((status) => {
+          if (status.state === "denied") {
+            try {
+              window.sessionStorage.setItem(AUTO_GEO_TRIED_KEY, "1");
+            } catch {
+              // 무시
+            }
+            setReadyToFetch(true);
+          } else {
+            requestCurrentLocation(true);
+          }
+        })
+        .catch(() => {
+          requestCurrentLocation(true);
+        });
+    } else {
+      requestCurrentLocation(true);
+    }
   }, [initialState.hasExplicitCoords, initialState.tab, requestCurrentLocation]);
 
   // 지도 직접 클릭 / 핀 드래그 핸들러 (오차 원 숨김 + 카카오 역지오코딩)
