@@ -32,7 +32,11 @@ export async function GET(request: NextRequest) {
       { name: dName, lat: dLat, lng: dLng },
       candidates
     );
-    return NextResponse.json(result);
+    return NextResponse.json(result, {
+      headers: {
+        "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400",
+      },
+    });
   } catch (error) {
     const statusCode =
       (error as { statusCode?: number })?.statusCode ?? 502;

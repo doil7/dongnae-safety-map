@@ -9,7 +9,7 @@ import {
   Loader2,
   RefreshCw,
 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { BlindSpotBadge } from "@/components/report/BlindSpotBadge";
 import { MetricBreakdown } from "@/components/report/MetricBreakdown";
 import { RegionSafetyInfoCard } from "@/components/report/RegionSafetyInfoCard";
@@ -128,6 +128,30 @@ export function SafetyScorePanel({
   onRetry,
 }: SafetyScorePanelProps) {
   const [mobileExpanded, setMobileExpanded] = useState(false);
+  const startYRef = useRef<number | null>(null);
+  const [dragY, setDragY] = useState(0);
+
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    startYRef.current = e.clientY;
+  };
+
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (startYRef.current === null) return;
+    const delta = e.clientY - startYRef.current;
+    setDragY(mobileExpanded ? Math.max(0, delta) : Math.min(0, delta));
+  };
+
+  const finishDrag = (endY: number | null) => {
+    if (startYRef.current === null) return;
+    const delta = endY === null ? dragY : endY - startYRef.current;
+    const clamped = mobileExpanded ? Math.max(0, delta) : Math.min(0, delta);
+    if (Math.abs(clamped) < 6) setMobileExpanded((v) => !v);
+    else if (clamped > 60) setMobileExpanded(false);
+    else if (clamped < -60) setMobileExpanded(true);
+    startYRef.current = null;
+    setDragY(0);
+  };
 
   if (error) {
     return (
@@ -185,12 +209,27 @@ export function SafetyScorePanel({
   const radiusLabel = formatRadiusLabel(radiusMeters);
 
   return (
-    <aside className="border-t border-slate-200 bg-white lg:h-full lg:border-t-0 lg:border-l">
-      {/* 모바일 전용 바텀시트 핸들 + 요약 바 */}
-      <button
-        type="button"
-        onClick={() => setMobileExpanded((prev) => !prev)}
-        className="flex w-full flex-col items-center gap-1.5 border-b border-slate-100 px-4 pt-2 pb-3 text-left lg:hidden"
+    <aside
+      className={`border-t border-slate-200 bg-white lg:h-full lg:transform-none lg:border-t-0 lg:border-l ${
+        dragY === 0 ? "transition-transform duration-200" : ""
+      }`}
+      style={dragY !== 0 ? { transform: `translateY(${dragY}px)` } : undefined}
+    >
+      {/* 모바일 전용 바텀시트 핸들 + 요약 바 (드래그/탭 토글) */}
+      <div
+        role="button"
+        tabIndex={0}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={(e) => finishDrag(e.clientY)}
+        onPointerCancel={() => finishDrag(null)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            setMobileExpanded((prev) => !prev);
+          }
+        }}
+        className="flex w-full cursor-pointer flex-col items-center gap-1.5 border-b border-slate-100 px-4 pt-2 pb-3 text-left touch-none select-none lg:hidden"
       >
         <span className="h-1 w-9 rounded-full bg-slate-300" />
         <div className="flex w-full items-center justify-between gap-2">
@@ -221,11 +260,11 @@ export function SafetyScorePanel({
             )}
           </span>
         </div>
-      </button>
+      </div>
 
       {/* 단일 흰색 스크롤 본문 */}
       <div
-        className={`custom-scrollbar divide-y divide-slate-100 overflow-y-auto lg:block lg:h-full ${
+        className={`custom-scrollbar divide-y divide-slate-100 overflow-y-auto overscroll-contain lg:block lg:h-full ${
           mobileExpanded ? "max-h-[70vh]" : "hidden"
         }`}
       >

@@ -53,12 +53,14 @@ interface NightRouteViewProps {
 }
 
 function PointSearchBox({
+  inputId,
   placeholder,
   value,
   badgeText,
   badgeClass,
   onSelect,
 }: {
+  inputId: string;
   placeholder: string;
   value: RoutePoint | null;
   badgeText: string;
@@ -68,8 +70,10 @@ function PointSearchBox({
   const [query, setQuery] = useState(value?.name ?? "");
   const [results, setResults] = useState<GeocodeResult[]>([]);
   const [isOpen, setIsOpen] = useState(false);
+  const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
+  const mobileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setQuery(value?.name ?? "");
@@ -85,8 +89,15 @@ function PointSearchBox({
     return () => document.removeEventListener("mousedown", close);
   }, []);
 
-  const search = async () => {
-    const q = query.trim();
+  useEffect(() => {
+    if (mobileSheetOpen) {
+      const t = window.setTimeout(() => mobileInputRef.current?.focus(), 30);
+      return () => window.clearTimeout(t);
+    }
+  }, [mobileSheetOpen]);
+
+  const search = async (overrideQuery?: string) => {
+    const q = (overrideQuery ?? query).trim();
     if (!q) return;
     setIsSearching(true);
     try {
@@ -101,30 +112,47 @@ function PointSearchBox({
     }
   };
 
+  const handlePick = (item: GeocodeResult) => {
+    onSelect({ name: item.name, lat: item.lat, lng: item.lng });
+    setQuery(item.name);
+    setIsOpen(false);
+    setMobileSheetOpen(false);
+  };
+
   return (
     <div ref={boxRef} className="relative">
-      <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50/70 px-2 py-1.5 focus-within:border-slate-400 focus-within:bg-white">
+      <form
+        autoComplete="off"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void search();
+        }}
+        className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50/70 px-2 py-1.5 focus-within:border-slate-400 focus-within:bg-white"
+      >
         <span
           className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${badgeClass}`}
         >
           {badgeText}
         </span>
         <input
-          type="text"
+          type="search"
+          name={inputId}
+          id={inputId}
+          autoComplete="off"
+          spellCheck={false}
+          enterKeyHint="search"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              void search();
+          onFocus={() => {
+            if (typeof window !== "undefined" && window.innerWidth < 1024) {
+              setMobileSheetOpen(true);
             }
           }}
+          onChange={(e) => setQuery(e.target.value)}
           placeholder={placeholder}
           className="w-full bg-transparent text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none sm:text-sm"
         />
         <button
-          type="button"
-          onClick={() => void search()}
+          type="submit"
           className="shrink-0 rounded-lg p-1 text-slate-500 hover:bg-slate-200/70"
           aria-label="검색"
         >
@@ -134,10 +162,11 @@ function PointSearchBox({
             <Search className="h-3.5 w-3.5" />
           )}
         </button>
-      </div>
+      </form>
 
-      {isOpen && (
-        <div className="absolute right-0 left-0 z-50 mt-1 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
+      {/* 데스크톱 인라인 드롭다운 */}
+      {isOpen && !mobileSheetOpen && (
+        <div className="absolute right-0 left-0 z-50 mt-1 hidden max-h-56 overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white p-1 shadow-xl lg:block">
           {results.length === 0 ? (
             <p className="px-3 py-2 text-center text-xs text-slate-500">
               검색 결과가 없습니다.
@@ -147,11 +176,7 @@ function PointSearchBox({
               <button
                 key={`${item.name}-${idx}`}
                 type="button"
-                onClick={() => {
-                  onSelect({ name: item.name, lat: item.lat, lng: item.lng });
-                  setQuery(item.name);
-                  setIsOpen(false);
-                }}
+                onClick={() => handlePick(item)}
                 className="flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-slate-100"
               >
                 <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
@@ -166,6 +191,88 @@ function PointSearchBox({
               </button>
             ))
           )}
+        </div>
+      )}
+
+      {/* 모바일 전용 전체 화면 검색 시트 (부모 overflow/키보드 잘림 방지) */}
+      {mobileSheetOpen && (
+        <div className="fixed inset-0 z-[1200] flex flex-col bg-white lg:hidden">
+          <form
+            autoComplete="off"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void search();
+            }}
+            className="flex shrink-0 items-center gap-2 border-b border-slate-200 px-3 py-2.5"
+          >
+            <span
+              className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${badgeClass}`}
+            >
+              {badgeText}
+            </span>
+            <input
+              ref={mobileInputRef}
+              type="search"
+              name={`${inputId}-mobile`}
+              id={`${inputId}-mobile`}
+              autoComplete="off"
+              spellCheck={false}
+              enterKeyHint="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={placeholder}
+              className="h-9 flex-1 rounded-lg bg-slate-100 px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
+            />
+            <button
+              type="submit"
+              className="shrink-0 rounded-lg bg-[#2563EB] px-3 py-1.5 text-xs font-semibold text-white"
+            >
+              검색
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileSheetOpen(false)}
+              className="shrink-0 px-1.5 py-1 text-xs font-medium text-slate-500"
+            >
+              닫기
+            </button>
+          </form>
+
+          <div className="flex-1 overflow-y-auto overscroll-contain p-2">
+            {isSearching ? (
+              <div className="flex items-center justify-center gap-2 py-10 text-xs text-slate-500">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                검색 중...
+              </div>
+            ) : results.length === 0 ? (
+              <p className="py-10 text-center text-xs text-slate-400">
+                {isOpen
+                  ? "검색 결과가 없습니다."
+                  : "장소나 주소를 입력하고 검색을 눌러주세요."}
+              </p>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {results.map((item, idx) => (
+                  <button
+                    key={`${item.name}-${idx}`}
+                    type="button"
+                    onClick={() => handlePick(item)}
+                    className="flex w-full items-start gap-2.5 px-2 py-3 text-left active:bg-slate-100"
+                  >
+                    <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-slate-900">
+                        {item.name}
+                      </p>
+                      <p className="truncate text-xs text-slate-500">
+                        {item.address}
+                      </p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>
@@ -197,7 +304,29 @@ export function NightRouteView({
   const [showGuide, setShowGuide] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [mobileExpanded, setMobileExpanded] = useState(true);
+  const startYRef = useRef<number | null>(null);
+  const [dragY, setDragY] = useState(0);
   const abortRef = useRef<AbortController | null>(null);
+
+  const onSheetPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    startYRef.current = e.clientY;
+  };
+  const onSheetPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (startYRef.current === null) return;
+    const delta = e.clientY - startYRef.current;
+    setDragY(mobileExpanded ? Math.max(0, delta) : Math.min(0, delta));
+  };
+  const finishSheetDrag = (endY: number | null) => {
+    if (startYRef.current === null) return;
+    const delta = endY === null ? dragY : endY - startYRef.current;
+    const clamped = mobileExpanded ? Math.max(0, delta) : Math.min(0, delta);
+    if (Math.abs(clamped) < 6) setMobileExpanded((v) => !v);
+    else if (clamped > 60) setMobileExpanded(false);
+    else if (clamped < -60) setMobileExpanded(true);
+    startYRef.current = null;
+    setDragY(0);
+  };
 
   const analyzeRoute = useCallback(
     async (o: RoutePoint | null, d: RoutePoint | null) => {
@@ -420,31 +549,49 @@ export function NightRouteView({
       </section>
 
       {/* 우측 패널 / 모바일 바텀시트 (단일 흰색 사이드바) */}
-      <aside className="shrink-0 border-t border-slate-200 bg-white lg:h-full lg:border-t-0 lg:border-l">
-        <button
-          type="button"
-          onClick={() => setMobileExpanded((v) => !v)}
-          className="flex w-full items-center justify-between border-b border-slate-100 px-4 py-2.5 lg:hidden"
+      <aside
+        className={`shrink-0 border-t border-slate-200 bg-white lg:h-full lg:transform-none lg:border-t-0 lg:border-l ${
+          dragY === 0 ? "transition-transform duration-200" : ""
+        }`}
+        style={dragY !== 0 ? { transform: `translateY(${dragY}px)` } : undefined}
+      >
+        <div
+          role="button"
+          tabIndex={0}
+          onPointerDown={onSheetPointerDown}
+          onPointerMove={onSheetPointerMove}
+          onPointerUp={(e) => finishSheetDrag(e.clientY)}
+          onPointerCancel={() => finishSheetDrag(null)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              setMobileExpanded((v) => !v);
+            }
+          }}
+          className="flex w-full cursor-pointer flex-col items-center gap-1 border-b border-slate-100 px-4 pt-2 pb-2.5 touch-none select-none lg:hidden"
         >
-          <span className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
-            <Navigation className="h-4 w-4 text-emerald-600" />
-            야간 안전 경로
-          </span>
-          <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500">
-            {mobileExpanded ? (
-              <>
-                접기 <ChevronDown className="h-4 w-4" />
-              </>
-            ) : (
-              <>
-                열기 <ChevronUp className="h-4 w-4" />
-              </>
-            )}
-          </span>
-        </button>
+          <span className="h-1 w-9 rounded-full bg-slate-300" />
+          <div className="flex w-full items-center justify-between">
+            <span className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
+              <Navigation className="h-4 w-4 text-emerald-600" />
+              야간 안전 경로
+            </span>
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500">
+              {mobileExpanded ? (
+                <>
+                  접기 <ChevronDown className="h-4 w-4" />
+                </>
+              ) : (
+                <>
+                  열기 <ChevronUp className="h-4 w-4" />
+                </>
+              )}
+            </span>
+          </div>
+        </div>
 
         <div
-          className={`custom-scrollbar flex flex-col gap-3 overflow-y-auto p-4 lg:flex lg:h-full ${
+          className={`custom-scrollbar flex flex-col gap-3 overflow-y-auto overscroll-contain p-4 lg:flex lg:h-full ${
             mobileExpanded ? "max-h-[58vh]" : "hidden"
           }`}
         >
@@ -521,6 +668,7 @@ export function NightRouteView({
 
               <div className="min-w-0 flex-1 space-y-1.5">
                 <PointSearchBox
+                  inputId="route-origin-q"
                   placeholder="출발지 검색"
                   value={origin}
                   badgeText="출발"
@@ -528,6 +676,7 @@ export function NightRouteView({
                   onSelect={setOrigin}
                 />
                 <PointSearchBox
+                  inputId="route-dest-q"
                   placeholder="도착지 검색"
                   value={destination}
                   badgeText="도착"

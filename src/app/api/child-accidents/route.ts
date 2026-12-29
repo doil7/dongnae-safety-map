@@ -256,19 +256,26 @@ export async function GET(request: NextRequest) {
     calculateDistanceMeters({ lat, lng }, { lat: z.lat, lng: z.lng }) <=
     radius + z.radiusMeters;
 
-  return NextResponse.json({
-    siDo,
-    guGun,
-    pedestrian: pedRes.zones.filter(inRadius),
-    schoolzone: szRes.zones.filter(inRadius),
-    schoolZones: schoolZones.items,
-    schoolZoneAvailable: schoolZones.available,
-    schoolZoneReason: schoolZones.reason,
-    status: {
-      pedestrian: pedRes.status,
-      schoolzone: szRes.status,
-      pedestrianYear: pedRes.usedYear,
-      schoolzoneYear: szRes.usedYear,
+  return NextResponse.json(
+    {
+      siDo,
+      guGun,
+      pedestrian: pedRes.zones.filter(inRadius),
+      schoolzone: szRes.zones.filter(inRadius),
+      schoolZones: schoolZones.items,
+      schoolZoneAvailable: schoolZones.available,
+      schoolZoneReason: schoolZones.reason,
+      status: {
+        pedestrian: pedRes.status,
+        schoolzone: szRes.status,
+        pedestrianYear: pedRes.usedYear,
+        schoolzoneYear: szRes.usedYear,
+      },
     },
-  });
+    {
+      headers: {
+        "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400",
+      },
+    }
+  );
 }

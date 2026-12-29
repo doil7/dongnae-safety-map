@@ -77,9 +77,16 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  return NextResponse.json({
-    region1,
-    region2,
-    stats,
-  });
+  return NextResponse.json(
+    {
+      region1,
+      region2,
+      stats,
+    },
+    {
+      headers: {
+        "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400",
+      },
+    }
+  );
 }

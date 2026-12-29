@@ -599,6 +599,7 @@ export function HomePageClient({
             lat: center.lat,
             lng: center.lng,
           }}
+          currentMapReport={report}
           radiusMeters={radiusMeters}
           onChangeRadius={setRadiusMeters}
           crimeType={crimeType}

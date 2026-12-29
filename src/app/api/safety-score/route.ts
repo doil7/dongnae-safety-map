@@ -181,7 +181,11 @@ export async function GET(request: NextRequest) {
       analyzedAt: new Date().toISOString(),
     };
 
-    return NextResponse.json(payload);
+    return NextResponse.json(payload, {
+      headers: {
+        "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400",
+      },
+    });
   }
 
   // 2) 로컬 CSV가 없을 때만 기존 REST OpenAPI -> Mock 폴백
@@ -227,5 +231,9 @@ export async function GET(request: NextRequest) {
     analyzedAt: new Date().toISOString(),
   };
 
-  return NextResponse.json(payload);
+  return NextResponse.json(payload, {
+    headers: {
+      "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400",
+    },
+  });
 }

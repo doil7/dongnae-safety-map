@@ -76,8 +76,22 @@ const GRADE_STYLE: Record<
   },
 };
 
+interface FourCrimeRowState {
+  type: CrimeSubtypeKey;
+  label: string;
+  aStatus: "loading" | "ok" | "error";
+  bStatus: "loading" | "ok" | "error";
+  aPct: number;
+  aGrade: number;
+  aPen: number;
+  bPct: number;
+  bGrade: number;
+  bPen: number;
+}
+
 interface NeighborhoodCompareViewProps {
   currentMapLocation: CompareLocation;
+  currentMapReport?: SafetyScoreResponse | null;
   radiusMeters: number;
   onChangeRadius: (radius: number) => void;
   crimeType: CrimeSubtypeKey;
@@ -340,6 +354,7 @@ function LocationPickerCard({
  */
 export function NeighborhoodCompareView({
   currentMapLocation,
+  currentMapReport,
   radiusMeters,
   onChangeRadius,
   crimeType,
@@ -359,21 +374,52 @@ export function NeighborhoodCompareView({
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [hoveredRowTip, setHoveredRowTip] = useState<string | null>(null);
 
-  // 4대 범죄 유형 비교 (접힘 기본, 버튼 클릭 시 병렬 호출)
+  // 4대 범죄 유형 비교 (접힘 기본, 개별 스트리밍 호출)
   const [fourCrimeOpen, setFourCrimeOpen] = useState(false);
   const [fourCrimeLoading, setFourCrimeLoading] = useState(false);
-  const [fourCrimeData, setFourCrimeData] = useState<Array<{
-    type: CrimeSubtypeKey;
-    label: string;
-    aPct: number;
-    aGrade: number;
-    aPen: number;
-    bPct: number;
-    bGrade: number;
-    bPen: number;
-  }> | null>(null);
+  const [fourCrimeData, setFourCrimeData] = useState<FourCrimeRowState[] | null>(
+    null
+  );
 
   const abortRef = useRef<AbortController | null>(null);
+  const reportCacheRef = useRef<Map<string, SafetyScoreResponse>>(new Map());
+
+  // 지도 탭에서 이미 조회한 리포트가 있으면 캐시에 시드해 재호출 방지
+  useEffect(() => {
+    if (!currentMapReport) return;
+    const key = `${currentMapReport.center.lat.toFixed(4)}:${currentMapReport.center.lng.toFixed(4)}:${currentMapReport.radiusMeters}:${currentMapReport.crimeType ?? "all"}`;
+    reportCacheRef.current.set(key, currentMapReport);
+  }, [currentMapReport]);
+
+  const fetchScoreCached = useCallback(
+    async (
+      loc: CompareLocation,
+      radius: number,
+      cType: CrimeSubtypeKey,
+      signal?: AbortSignal
+    ): Promise<SafetyScoreResponse> => {
+      const key = `${loc.lat.toFixed(4)}:${loc.lng.toFixed(4)}:${radius}:${cType}`;
+      const hit = reportCacheRef.current.get(key);
+      if (hit) return hit;
+
+      const qs = new URLSearchParams({
+        lat: String(loc.lat),
+        lng: String(loc.lng),
+        radius: String(radius),
+        crimeType: cType,
+        locationName: loc.name,
+      }).toString();
+
+      const res = await fetch(`/api/safety-score?${qs}`, { signal });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const data = (await res.json()) as SafetyScoreResponse;
+      reportCacheRef.current.set(key, data);
+      return data;
+    },
+    []
+  );
 
   const fetchComparison = useCallback(async () => {
     if (!locationA || !locationB) return;
@@ -387,32 +433,10 @@ export function NeighborhoodCompareView({
     setFourCrimeData(null);
 
     try {
-      const makeQs = (loc: CompareLocation) =>
-        new URLSearchParams({
-          lat: String(loc.lat),
-          lng: String(loc.lng),
-          radius: String(radiusMeters),
-          crimeType,
-          locationName: loc.name,
-        }).toString();
-
-      const [resA, resB] = await Promise.all([
-        fetch(`/api/safety-score?${makeQs(locationA)}`, {
-          signal: controller.signal,
-        }),
-        fetch(`/api/safety-score?${makeQs(locationB)}`, {
-          signal: controller.signal,
-        }),
+      const [dataA, dataB] = await Promise.all([
+        fetchScoreCached(locationA, radiusMeters, crimeType, controller.signal),
+        fetchScoreCached(locationB, radiusMeters, crimeType, controller.signal),
       ]);
-
-      if (!resA.ok || !resB.ok) {
-        throw new Error("두 동네 분석 데이터를 불러오지 못했습니다.");
-      }
-
-      const [dataA, dataB] = (await Promise.all([
-        resA.json(),
-        resB.json(),
-      ])) as [SafetyScoreResponse, SafetyScoreResponse];
 
       if (controller.signal.aborted) return;
       setReportA(dataA);
@@ -425,53 +449,106 @@ export function NeighborhoodCompareView({
     } finally {
       if (abortRef.current === controller) setIsLoading(false);
     }
-  }, [locationA, locationB, radiusMeters, crimeType]);
+  }, [locationA, locationB, radiusMeters, crimeType, fetchScoreCached]);
 
   useEffect(() => {
     void fetchComparison();
   }, [fetchComparison]);
 
+  const fetchSingleCrimeSlot = useCallback(
+    async (type: CrimeSubtypeKey, side: "A" | "B") => {
+      const loc = side === "A" ? locationA : locationB;
+      if (!loc) return;
+
+      setFourCrimeData((prev) =>
+        prev
+          ? prev.map((row) =>
+              row.type === type
+                ? {
+                    ...row,
+                    [side === "A" ? "aStatus" : "bStatus"]: "loading",
+                  }
+                : row
+            )
+          : prev
+      );
+
+      try {
+        const data = await fetchScoreCached(
+          loc,
+          radiusMeters,
+          type,
+          AbortSignal.timeout(5000)
+        );
+        setFourCrimeData((prev) =>
+          prev
+            ? prev.map((row) =>
+                row.type === type
+                  ? side === "A"
+                    ? {
+                        ...row,
+                        aStatus: "ok",
+                        aPct: data.wmsRisk?.crime.areaPercent ?? 0,
+                        aGrade: data.wmsRisk?.crime.avgGrade ?? 0,
+                        aPen: data.wmsRisk?.crime.penalty ?? 0,
+                      }
+                    : {
+                        ...row,
+                        bStatus: "ok",
+                        bPct: data.wmsRisk?.crime.areaPercent ?? 0,
+                        bGrade: data.wmsRisk?.crime.avgGrade ?? 0,
+                        bPen: data.wmsRisk?.crime.penalty ?? 0,
+                      }
+                  : row
+              )
+            : prev
+        );
+      } catch {
+        setFourCrimeData((prev) =>
+          prev
+            ? prev.map((row) =>
+                row.type === type
+                  ? {
+                      ...row,
+                      [side === "A" ? "aStatus" : "bStatus"]: "error",
+                    }
+                  : row
+              )
+            : prev
+        );
+      }
+    },
+    [locationA, locationB, radiusMeters, fetchScoreCached]
+  );
+
   const handleLoadFourCrimes = async () => {
     if (!locationA || !locationB) return;
     setFourCrimeOpen(true);
     if (fourCrimeData) return;
+
+    // 4개 유형 × 2개 지역 카드를 즉시 렌더링하고 도착한 항목부터 채워 넣기
+    setFourCrimeData(
+      FOUR_CRIME_TYPES.map((type) => ({
+        type,
+        label: CRIME_SUBTYPE_WMS_CONFIG[type].label,
+        aStatus: "loading",
+        bStatus: "loading",
+        aPct: 0,
+        aGrade: 0,
+        aPen: 0,
+        bPct: 0,
+        bGrade: 0,
+        bPen: 0,
+      }))
+    );
     setFourCrimeLoading(true);
     try {
-      const results = await Promise.all(
-        FOUR_CRIME_TYPES.map(async (type) => {
-          const qsA = new URLSearchParams({
-            lat: String(locationA.lat),
-            lng: String(locationA.lng),
-            radius: String(radiusMeters),
-            crimeType: type,
-          });
-          const qsB = new URLSearchParams({
-            lat: String(locationB.lat),
-            lng: String(locationB.lng),
-            radius: String(radiusMeters),
-            crimeType: type,
-          });
-          const [ra, rb] = await Promise.all([
-            fetch(`/api/safety-score?${qsA.toString()}`).then(
-              (r) => r.json() as Promise<SafetyScoreResponse>
-            ),
-            fetch(`/api/safety-score?${qsB.toString()}`).then(
-              (r) => r.json() as Promise<SafetyScoreResponse>
-            ),
-          ]);
-          return {
-            type,
-            label: CRIME_SUBTYPE_WMS_CONFIG[type].label,
-            aPct: ra.wmsRisk?.crime.areaPercent ?? 0,
-            aGrade: ra.wmsRisk?.crime.avgGrade ?? 0,
-            aPen: ra.wmsRisk?.crime.penalty ?? 0,
-            bPct: rb.wmsRisk?.crime.areaPercent ?? 0,
-            bGrade: rb.wmsRisk?.crime.avgGrade ?? 0,
-            bPen: rb.wmsRisk?.crime.penalty ?? 0,
-          };
-        })
+      await Promise.allSettled(
+        FOUR_CRIME_TYPES.flatMap((type) => [
+          fetchSingleCrimeSlot(type, "A"),
+          fetchSingleCrimeSlot(type, "B"),
+        ])
       );
-      setFourCrimeData(results);
     } finally {
       setFourCrimeLoading(false);
     }
@@ -1237,12 +1314,12 @@ export function NeighborhoodCompareView({
               className="flex w-full flex-col gap-2 text-left sm:flex-row sm:items-center sm:justify-between"
             >
               <div>
-                <h3 className="text-sm font-bold text-slate-900">
+                <h3 className="break-keep text-sm font-bold text-slate-900">
                   4대 범죄 유형 (폭력 · 절도 · 성폭력 · 강도) 한눈에 비교
                 </h3>
-                <p className="text-[11px] text-slate-500">
-                  클릭 시 두 동네의 4가지 범죄 유형 비율(%)과 평균 등급을 병렬로
-                  불러옵니다.
+                <p className="break-keep text-[11px] text-slate-500">
+                  도착한 항목부터 즉시 표시되며, 지연·실패한 항목만 따로
+                  재시도할 수 있습니다.
                 </p>
               </div>
               <span className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700">
@@ -1258,64 +1335,109 @@ export function NeighborhoodCompareView({
               </span>
             </button>
 
-            {fourCrimeOpen && (
+            {fourCrimeOpen && fourCrimeData && (
               <div className="mt-4 border-t border-slate-100 pt-4">
-                {fourCrimeLoading ? (
-                  <div className="flex items-center justify-center gap-2 py-6 text-xs text-slate-500">
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    4대 범죄 유형 데이터를 병렬 분석 중입니다...
-                  </div>
-                ) : fourCrimeData ? (
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                    {fourCrimeData.map((item) => {
-                      const maxP = Math.max(item.aPct, item.bPct, 1);
-                      return (
-                        <div
-                          key={item.type}
-                          className="rounded-xl border border-slate-200 bg-slate-50/60 p-3"
-                        >
-                          <p className="mb-2 text-xs font-bold text-slate-800">
-                            {item.label}
-                          </p>
-                          <div className="space-y-2 text-[11px]">
-                            <div>
-                              <div className="mb-0.5 flex justify-between">
-                                <span className="font-semibold text-slate-800">
-                                  A
+                {fourCrimeLoading && (
+                  <p className="mb-2 flex items-center gap-1.5 text-[11px] text-slate-500">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    응답 도착 순서대로 업데이트 중입니다...
+                  </p>
+                )}
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  {fourCrimeData.map((item) => {
+                    const maxP = Math.max(item.aPct, item.bPct, 1);
+                    return (
+                      <div
+                        key={item.type}
+                        className="rounded-xl border border-slate-200 bg-slate-50/60 p-3"
+                      >
+                        <p className="mb-2 text-xs font-bold text-slate-800">
+                          {item.label}
+                        </p>
+                        <div className="space-y-2 text-[11px]">
+                          <div>
+                            <div className="mb-0.5 flex items-center justify-between gap-1">
+                              <span className="font-semibold text-slate-800">
+                                A
+                              </span>
+                              {item.aStatus === "loading" ? (
+                                <span className="inline-flex items-center gap-1 text-slate-400">
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                  분석 중
                                 </span>
+                              ) : item.aStatus === "error" ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void fetchSingleCrimeSlot(item.type, "A")
+                                  }
+                                  className="font-semibold text-rose-600 underline"
+                                >
+                                  실패 · 재시도
+                                </button>
+                              ) : (
                                 <span className="tabular-nums text-slate-700">
-                                  {item.aPct.toFixed(1)}% · {item.aGrade}등급 ({item.aPen.toFixed(1)})
+                                  {item.aPct.toFixed(1)}% · {item.aGrade}등급 (
+                                  {item.aPen.toFixed(1)})
                                 </span>
-                              </div>
-                              <div className="h-2 overflow-hidden rounded-full bg-slate-200">
-                                <div
-                                  className="h-full rounded-full bg-slate-800"
-                                  style={{ width: `${(item.aPct / maxP) * 100}%` }}
-                                />
-                              </div>
+                              )}
                             </div>
-                            <div>
-                              <div className="mb-0.5 flex justify-between">
-                                <span className="font-semibold text-blue-600">
-                                  B
+                            <div className="h-2 overflow-hidden rounded-full bg-slate-200">
+                              <div
+                                className="h-full rounded-full bg-slate-800 transition-all duration-300"
+                                style={{
+                                  width:
+                                    item.aStatus === "ok"
+                                      ? `${(item.aPct / maxP) * 100}%`
+                                      : "0%",
+                                }}
+                              />
+                            </div>
+                          </div>
+                          <div>
+                            <div className="mb-0.5 flex items-center justify-between gap-1">
+                              <span className="font-semibold text-blue-600">
+                                B
+                              </span>
+                              {item.bStatus === "loading" ? (
+                                <span className="inline-flex items-center gap-1 text-slate-400">
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                  분석 중
                                 </span>
+                              ) : item.bStatus === "error" ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void fetchSingleCrimeSlot(item.type, "B")
+                                  }
+                                  className="font-semibold text-rose-600 underline"
+                                >
+                                  실패 · 재시도
+                                </button>
+                              ) : (
                                 <span className="tabular-nums text-slate-700">
-                                  {item.bPct.toFixed(1)}% · {item.bGrade}등급 ({item.bPen.toFixed(1)})
+                                  {item.bPct.toFixed(1)}% · {item.bGrade}등급 (
+                                  {item.bPen.toFixed(1)})
                                 </span>
-                              </div>
-                              <div className="h-2 overflow-hidden rounded-full bg-slate-200">
-                                <div
-                                  className="h-full rounded-full bg-blue-600"
-                                  style={{ width: `${(item.bPct / maxP) * 100}%` }}
-                                />
-                              </div>
+                              )}
+                            </div>
+                            <div className="h-2 overflow-hidden rounded-full bg-slate-200">
+                              <div
+                                className="h-full rounded-full bg-blue-600 transition-all duration-300"
+                                style={{
+                                  width:
+                                    item.bStatus === "ok"
+                                      ? `${(item.bPct / maxP) * 100}%`
+                                      : "0%",
+                                }}
+                              />
                             </div>
                           </div>
                         </div>
-                      );
-                    })}
-                  </div>
-                ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </div>
