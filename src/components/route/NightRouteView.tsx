@@ -303,29 +303,83 @@ export function NightRouteView({
   const [showWomenWms, setShowWomenWms] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
-  const [mobileExpanded, setMobileExpanded] = useState(true);
+  type RouteSheetSnap = "collapsed" | "half" | "full";
+  const ROUTE_COLLAPSED_PEEK_PX = 96;
+  const [sheetSnap, setSheetSnap] = useState<RouteSheetSnap>("half");
+  const [sheetHeight, setSheetHeight] = useState<number>(720);
+  const [dragOffset, setDragOffset] = useState<number | null>(null);
+  const sheetRef = useRef<HTMLElement | null>(null);
   const startYRef = useRef<number | null>(null);
-  const [dragY, setDragY] = useState(0);
+  const baseOffsetRef = useRef<number>(0);
   const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const el = sheetRef.current;
+    if (!el) return;
+    const update = () => {
+      const h = el.getBoundingClientRect().height;
+      if (h > 0) setSheetHeight(h);
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const maxSheetOffset = Math.max(0, sheetHeight - ROUTE_COLLAPSED_PEEK_PX);
+  const sheetSnapOffsets: Record<RouteSheetSnap, number> = {
+    full: 0,
+    half: Math.round(sheetHeight * 0.45),
+    collapsed: maxSheetOffset,
+  };
+  const currentSheetOffset = dragOffset ?? sheetSnapOffsets[sheetSnap];
+  const isSheetDragging = dragOffset !== null;
+
+  const clampSheetOffset = (v: number) => Math.max(0, Math.min(maxSheetOffset, v));
+  const cycleSheetSnap = () =>
+    setSheetSnap((prev) =>
+      prev === "collapsed" ? "half" : prev === "half" ? "full" : "collapsed"
+    );
 
   const onSheetPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
     startYRef.current = e.clientY;
+    baseOffsetRef.current = sheetSnapOffsets[sheetSnap];
+    setDragOffset(sheetSnapOffsets[sheetSnap]);
   };
   const onSheetPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (startYRef.current === null) return;
-    const delta = e.clientY - startYRef.current;
-    setDragY(mobileExpanded ? Math.max(0, delta) : Math.min(0, delta));
+    const deltaY = e.clientY - startYRef.current;
+    setDragOffset(clampSheetOffset(baseOffsetRef.current + deltaY));
   };
   const finishSheetDrag = (endY: number | null) => {
     if (startYRef.current === null) return;
-    const delta = endY === null ? dragY : endY - startYRef.current;
-    const clamped = mobileExpanded ? Math.max(0, delta) : Math.min(0, delta);
-    if (Math.abs(clamped) < 6) setMobileExpanded((v) => !v);
-    else if (clamped > 60) setMobileExpanded(false);
-    else if (clamped < -60) setMobileExpanded(true);
+    const rawDelta =
+      endY === null
+        ? (dragOffset ?? baseOffsetRef.current) - baseOffsetRef.current
+        : endY - startYRef.current;
+    const nextOffset = clampSheetOffset(baseOffsetRef.current + rawDelta);
+    if (Math.abs(rawDelta) < 6) {
+      cycleSheetSnap();
+    } else if (rawDelta < -60) {
+      setSheetSnap((prev) => (prev === "collapsed" ? "half" : "full"));
+    } else if (rawDelta > 60) {
+      setSheetSnap((prev) => (prev === "full" ? "half" : "collapsed"));
+    } else {
+      const candidates: RouteSheetSnap[] = ["full", "half", "collapsed"];
+      let best: RouteSheetSnap = sheetSnap;
+      let bestDist = Infinity;
+      for (const c of candidates) {
+        const d = Math.abs(sheetSnapOffsets[c] - nextOffset);
+        if (d < bestDist) {
+          bestDist = d;
+          best = c;
+        }
+      }
+      setSheetSnap(best);
+    }
     startYRef.current = null;
-    setDragY(0);
+    setDragOffset(null);
   };
 
   const analyzeRoute = useCallback(
@@ -548,12 +602,15 @@ export function NightRouteView({
         </div>
       </section>
 
-      {/* 우측 패널 / 모바일 바텀시트 (단일 흰색 사이드바) */}
+      {/* 우측 패널 / 모바일 3단계 바텀시트 (단일 흰색 사이드바) */}
       <aside
-        className={`shrink-0 border-t border-slate-200 bg-white lg:h-full lg:transform-none lg:border-t-0 lg:border-l ${
-          dragY === 0 ? "transition-transform duration-200" : ""
+        ref={sheetRef}
+        className={`fixed inset-x-0 bottom-0 z-[500] flex h-[calc(100dvh-56px)] flex-col rounded-t-2xl border-t border-slate-200 bg-white shadow-[0_-4px_20px_rgba(15,23,42,0.08)] max-lg:[transform:translateY(var(--sheet-y))] lg:static lg:z-auto lg:h-full lg:rounded-none lg:border-t-0 lg:border-l lg:shadow-none ${
+          isSheetDragging ? "" : "transition-transform duration-200 ease-out"
         }`}
-        style={dragY !== 0 ? { transform: `translateY(${dragY}px)` } : undefined}
+        style={
+          { "--sheet-y": `${currentSheetOffset}px` } as React.CSSProperties
+        }
       >
         <div
           role="button"
@@ -565,10 +622,10 @@ export function NightRouteView({
           onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === " ") {
               e.preventDefault();
-              setMobileExpanded((v) => !v);
+              cycleSheetSnap();
             }
           }}
-          className="flex w-full cursor-pointer flex-col items-center gap-1 border-b border-slate-100 px-4 pt-2 pb-2.5 touch-none select-none lg:hidden"
+          className="flex h-[96px] w-full shrink-0 cursor-pointer flex-col items-center justify-center gap-1.5 border-b border-slate-100 px-4 touch-none select-none lg:hidden"
         >
           <span className="h-1 w-9 rounded-full bg-slate-300" />
           <div className="flex w-full items-center justify-between">
@@ -577,13 +634,14 @@ export function NightRouteView({
               야간 안전 경로
             </span>
             <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500">
-              {mobileExpanded ? (
+              {sheetSnap === "full" ? (
                 <>
                   접기 <ChevronDown className="h-4 w-4" />
                 </>
               ) : (
                 <>
-                  열기 <ChevronUp className="h-4 w-4" />
+                  {sheetSnap === "half" ? "전체" : "상세"}{" "}
+                  <ChevronUp className="h-4 w-4" />
                 </>
               )}
             </span>
@@ -591,8 +649,8 @@ export function NightRouteView({
         </div>
 
         <div
-          className={`custom-scrollbar flex flex-col gap-3 overflow-y-auto overscroll-contain p-4 lg:flex lg:h-full ${
-            mobileExpanded ? "max-h-[58vh]" : "hidden"
+          className={`custom-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-4 lg:pointer-events-auto lg:h-full ${
+            sheetSnap === "collapsed" ? "pointer-events-none" : ""
           }`}
         >
           {/* 일반(주간) 길찾기 vs 야간 안전 경로 안내 + 선 색상 범례 */}

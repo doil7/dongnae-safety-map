@@ -474,12 +474,28 @@ export function NeighborhoodCompareView({
       );
 
       try {
-        const data = await fetchScoreCached(
-          loc,
-          radiusMeters,
-          type,
-          AbortSignal.timeout(5000)
-        );
+        let data: SafetyScoreResponse | null = null;
+        let lastErr: unknown = null;
+
+      // 개별 타임아웃 12초 + 실패 시 600ms 대기 후 자동 1회 재시도
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          data = await fetchScoreCached(
+            loc,
+            radiusMeters,
+            type,
+            AbortSignal.timeout(12000)
+          );
+          break;
+        } catch (err) {
+          lastErr = err;
+          if (attempt === 0) {
+            await new Promise((resolve) => setTimeout(resolve, 600));
+          }
+        }
+      }
+
+      if (data) {
         setFourCrimeData((prev) =>
           prev
             ? prev.map((row) =>
@@ -503,7 +519,10 @@ export function NeighborhoodCompareView({
               )
             : prev
         );
-      } catch {
+      } else {
+        throw lastErr ?? new Error("요청 실패");
+      }
+    } catch {
         setFourCrimeData((prev) =>
           prev
             ? prev.map((row) =>
@@ -526,7 +545,7 @@ export function NeighborhoodCompareView({
     setFourCrimeOpen(true);
     if (fourCrimeData) return;
 
-    // 4개 유형 × 2개 지역 카드를 즉시 렌더링하고 도착한 항목부터 채워 넣기
+    // 4개 유형 × 2개 지역 카드를 즉시 렌더링하고 동시성 2 큐로 순차 실행
     setFourCrimeData(
       FOUR_CRIME_TYPES.map((type) => ({
         type,
@@ -543,11 +562,22 @@ export function NeighborhoodCompareView({
     );
     setFourCrimeLoading(true);
     try {
-      await Promise.allSettled(
-        FOUR_CRIME_TYPES.flatMap((type) => [
-          fetchSingleCrimeSlot(type, "A"),
-          fetchSingleCrimeSlot(type, "B"),
-        ])
+      const queue = FOUR_CRIME_TYPES.flatMap((type) => [
+        { type, side: "A" as const },
+        { type, side: "B" as const },
+      ]);
+      const CONCURRENCY = 2;
+      let cursor = 0;
+      const runWorker = async () => {
+        while (cursor < queue.length) {
+          const task = queue[cursor++];
+          await fetchSingleCrimeSlot(task.type, task.side);
+        }
+      };
+      await Promise.all(
+        Array.from({ length: Math.min(CONCURRENCY, queue.length) }, () =>
+          runWorker()
+        )
       );
     } finally {
       setFourCrimeLoading(false);

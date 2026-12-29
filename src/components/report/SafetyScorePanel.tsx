@@ -9,7 +9,7 @@ import {
   Loader2,
   RefreshCw,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BlindSpotBadge } from "@/components/report/BlindSpotBadge";
 import { MetricBreakdown } from "@/components/report/MetricBreakdown";
 import { RegionSafetyInfoCard } from "@/components/report/RegionSafetyInfoCard";
@@ -127,30 +127,89 @@ export function SafetyScorePanel({
   onClearDefaultLocation,
   onRetry,
 }: SafetyScorePanelProps) {
-  const [mobileExpanded, setMobileExpanded] = useState(false);
+  type SheetSnap = "collapsed" | "half" | "full";
+  const COLLAPSED_PEEK_PX = 96;
+  const [snap, setSnap] = useState<SheetSnap>("collapsed");
+  const [sheetHeight, setSheetHeight] = useState<number>(720);
+  const [dragOffset, setDragOffset] = useState<number | null>(null);
+  const sheetRef = useRef<HTMLElement | null>(null);
   const startYRef = useRef<number | null>(null);
-  const [dragY, setDragY] = useState(0);
+  const baseOffsetRef = useRef<number>(0);
+
+  useEffect(() => {
+    const el = sheetRef.current;
+    if (!el) return;
+    const update = () => {
+      const h = el.getBoundingClientRect().height;
+      if (h > 0) setSheetHeight(h);
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [Boolean(report)]);
+
+  const maxOffset = Math.max(0, sheetHeight - COLLAPSED_PEEK_PX);
+  const snapOffsets: Record<SheetSnap, number> = {
+    full: 0,
+    half: Math.round(sheetHeight * 0.45),
+    collapsed: maxOffset,
+  };
+  const currentOffset = dragOffset ?? snapOffsets[snap];
+  const isDragging = dragOffset !== null;
+
+  const clampOffset = (v: number) => Math.max(0, Math.min(maxOffset, v));
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
     startYRef.current = e.clientY;
+    baseOffsetRef.current = snapOffsets[snap];
+    setDragOffset(snapOffsets[snap]);
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (startYRef.current === null) return;
-    const delta = e.clientY - startYRef.current;
-    setDragY(mobileExpanded ? Math.max(0, delta) : Math.min(0, delta));
+    const deltaY = e.clientY - startYRef.current;
+    setDragOffset(clampOffset(baseOffsetRef.current + deltaY));
+  };
+
+  const cycleSnap = () => {
+    setSnap((prev) =>
+      prev === "collapsed" ? "half" : prev === "half" ? "full" : "collapsed"
+    );
   };
 
   const finishDrag = (endY: number | null) => {
     if (startYRef.current === null) return;
-    const delta = endY === null ? dragY : endY - startYRef.current;
-    const clamped = mobileExpanded ? Math.max(0, delta) : Math.min(0, delta);
-    if (Math.abs(clamped) < 6) setMobileExpanded((v) => !v);
-    else if (clamped > 60) setMobileExpanded(false);
-    else if (clamped < -60) setMobileExpanded(true);
+    const rawDelta =
+      endY === null
+        ? (dragOffset ?? baseOffsetRef.current) - baseOffsetRef.current
+        : endY - startYRef.current;
+    const nextOffset = clampOffset(baseOffsetRef.current + rawDelta);
+
+    if (Math.abs(rawDelta) < 6) {
+      cycleSnap();
+    } else if (rawDelta < -60) {
+      setSnap((prev) => (prev === "collapsed" ? "half" : "full"));
+    } else if (rawDelta > 60) {
+      setSnap((prev) => (prev === "full" ? "half" : "collapsed"));
+    } else {
+      // 가장 가까운 스냅 단계로 복귀
+      const candidates: SheetSnap[] = ["full", "half", "collapsed"];
+      let best: SheetSnap = snap;
+      let bestDist = Infinity;
+      for (const c of candidates) {
+        const d = Math.abs(snapOffsets[c] - nextOffset);
+        if (d < bestDist) {
+          bestDist = d;
+          best = c;
+        }
+      }
+      setSnap(best);
+    }
+
     startYRef.current = null;
-    setDragY(0);
+    setDragOffset(null);
   };
 
   if (error) {
@@ -210,12 +269,13 @@ export function SafetyScorePanel({
 
   return (
     <aside
-      className={`border-t border-slate-200 bg-white lg:h-full lg:transform-none lg:border-t-0 lg:border-l ${
-        dragY === 0 ? "transition-transform duration-200" : ""
+      ref={sheetRef}
+      className={`fixed inset-x-0 bottom-0 z-[500] flex h-[calc(100dvh-56px)] flex-col rounded-t-2xl border-t border-slate-200 bg-white shadow-[0_-4px_20px_rgba(15,23,42,0.08)] max-lg:[transform:translateY(var(--sheet-y))] lg:static lg:z-auto lg:h-full lg:rounded-none lg:border-t-0 lg:border-l lg:shadow-none ${
+        isDragging ? "" : "transition-transform duration-200 ease-out"
       }`}
-      style={dragY !== 0 ? { transform: `translateY(${dragY}px)` } : undefined}
+      style={{ "--sheet-y": `${currentOffset}px` } as React.CSSProperties}
     >
-      {/* 모바일 전용 바텀시트 핸들 + 요약 바 (드래그/탭 토글) */}
+      {/* 모바일 전용 3단계 바텀시트 핸들 + 요약 바 (고정 96px) */}
       <div
         role="button"
         tabIndex={0}
@@ -226,10 +286,10 @@ export function SafetyScorePanel({
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
-            setMobileExpanded((prev) => !prev);
+            cycleSnap();
           }
         }}
-        className="flex w-full cursor-pointer flex-col items-center gap-1.5 border-b border-slate-100 px-4 pt-2 pb-3 text-left touch-none select-none lg:hidden"
+        className="flex h-[96px] w-full shrink-0 cursor-pointer flex-col items-center justify-center gap-1.5 border-b border-slate-100 px-4 text-left touch-none select-none lg:hidden"
       >
         <span className="h-1 w-9 rounded-full bg-slate-300" />
         <div className="flex w-full items-center justify-between gap-2">
@@ -249,23 +309,24 @@ export function SafetyScorePanel({
             </p>
           </div>
           <span className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-semibold text-[#4B5563]">
-            {mobileExpanded ? (
+            {snap === "full" ? (
               <>
                 접기 <ChevronDown className="h-3.5 w-3.5" />
               </>
             ) : (
               <>
-                상세 <ChevronUp className="h-3.5 w-3.5" />
+                {snap === "half" ? "전체" : "상세"}{" "}
+                <ChevronUp className="h-3.5 w-3.5" />
               </>
             )}
           </span>
         </div>
       </div>
 
-      {/* 단일 흰색 스크롤 본문 */}
+      {/* 단일 흰색 스크롤 본문 (항상 마운트 유지, 접힘 시 터치 비활성) */}
       <div
-        className={`custom-scrollbar divide-y divide-slate-100 overflow-y-auto overscroll-contain lg:block lg:h-full ${
-          mobileExpanded ? "max-h-[70vh]" : "hidden"
+        className={`custom-scrollbar min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto overscroll-contain lg:pointer-events-auto lg:h-full ${
+          snap === "collapsed" ? "pointer-events-none" : ""
         }`}
       >
         {/* 1. 지역명 + 총점 + 등급 + 요약 */}
