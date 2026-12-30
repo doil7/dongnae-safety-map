@@ -1,7 +1,11 @@
 "use client";
 
-import { LocateFixed, Loader2, MapPin, Search, X } from "lucide-react";
+import { LocateFixed, Loader2, MapPin, Search, Star, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import {
+  POPULAR_REGION_PRESETS,
+  type FavoritePlace,
+} from "@/lib/favorites";
 import {
   loadRecentRegions,
   removeRecentRegion,
@@ -25,10 +29,14 @@ interface SearchBarProps {
   locationError?: string | null;
   /** 현재 선택된 지역명 */
   currentLocationName?: string;
+  /** 저장된 관심 동네 즐겨찾기 (최대 5개) */
+  favorites?: FavoritePlace[];
+  /** 관심 동네 삭제 콜백 */
+  onDeleteFavorite?: (place: FavoritePlace) => void;
 }
 
 /**
- * 주소/지역 검색창 + 내 위치 버튼 + 최근 검색 지역(최대 7개, localStorage)
+ * 주소/지역 검색창 + 내 위치 버튼 + 관심 동네/최근 검색/인기 지역 칩
  */
 export function SearchBar({
   onSelectLocation,
@@ -36,6 +44,8 @@ export function SearchBar({
   isLocating = false,
   locationError = null,
   currentLocationName,
+  favorites = [],
+  onDeleteFavorite,
 }: SearchBarProps) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<GeocodeResult[]>([]);
@@ -208,13 +218,13 @@ export function SearchBar({
         </div>
       )}
 
-      {/* 내 위치 버튼 + 최근 검색 지역 (최대 7개, 가로 스크롤 지원) */}
+      {/* 내 위치 버튼 + 관심 동네 즐겨찾기 + 최근 검색 / 인기 지역 프리셋 */}
       <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
         <button
           type="button"
           onClick={onRequestCurrentLocation}
           disabled={isLocating}
-          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-sky-200 bg-sky-50/95 px-2.5 py-1 text-xs font-semibold text-sky-700 shadow-sm transition hover:bg-sky-100 disabled:opacity-60"
+          className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-sky-200 bg-sky-50/95 px-2.5 py-1 text-xs font-semibold text-sky-700 shadow-sm transition hover:bg-sky-100 disabled:opacity-60"
         >
           {isLocating ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -224,10 +234,48 @@ export function SearchBar({
           <span>{isLocating ? "위치 찾는 중" : "내 위치"}</span>
         </button>
 
+        {favorites.map((fav) => (
+          <div
+            key={`fav-${fav.name}-${fav.lat.toFixed(4)}`}
+            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-amber-200 bg-amber-50/95 py-1 pr-1.5 pl-2 text-xs font-semibold text-amber-800 shadow-sm"
+          >
+            <button
+              type="button"
+              onClick={() =>
+                onSelectLocation({ name: fav.name, lat: fav.lat, lng: fav.lng })
+              }
+              className="inline-flex items-center gap-1"
+            >
+              <Star className="h-3 w-3 fill-amber-500 text-amber-500" />
+              <span className="max-w-[96px] truncate">{fav.name}</span>
+            </button>
+            {onDeleteFavorite && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDeleteFavorite(fav);
+                }}
+                aria-label={`${fav.name} 즐겨찾기 삭제`}
+                className="rounded-full p-0.5 text-amber-500 hover:bg-amber-100 hover:text-amber-800"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
+          </div>
+        ))}
+
         {recentRegions.length === 0 ? (
-          <span className="whitespace-nowrap rounded-full bg-white/80 px-2.5 py-1 text-[11px] text-slate-400 backdrop-blur">
-            검색한 지역이 최근 7개까지 표시됩니다
-          </span>
+          POPULAR_REGION_PRESETS.map((preset) => (
+            <button
+              key={`preset-${preset.name}`}
+              type="button"
+              onClick={() => onSelectLocation(preset)}
+              className="shrink-0 whitespace-nowrap rounded-full border border-slate-200 bg-white/95 px-2.5 py-1 text-xs font-medium text-slate-700 shadow-sm transition hover:border-slate-400 hover:bg-white"
+            >
+              {preset.name}
+            </button>
+          ))
         ) : (
           recentRegions.map((region) => {
             const isActive = currentLocationName === region.name;

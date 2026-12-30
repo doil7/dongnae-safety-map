@@ -2,6 +2,7 @@
 
 import { Loader2 } from "lucide-react";
 import dynamic from "next/dynamic";
+import type { SafePlaceItem } from "@/app/api/safe-places/route";
 import type {
   BaseMapKey,
   ChildAccidentZone,
@@ -54,6 +55,8 @@ interface SafetyMapWrapperProps {
   onMapClick: (coords: LatLng) => void;
   locationAccuracy?: number | null;
   locationName?: string;
+  policePlaces?: SafePlaceItem[];
+  conveniencePlaces?: SafePlaceItem[];
 }
 
 export function SafetyMapWrapper(props: SafetyMapWrapperProps) {

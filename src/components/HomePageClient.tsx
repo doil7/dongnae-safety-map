@@ -2,6 +2,7 @@
 
 import { MousePointerClick } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { SafePlaceItem } from "@/app/api/safe-places/route";
 import { NeighborhoodCompareView } from "@/components/compare/NeighborhoodCompareView";
 import { Header } from "@/components/layout/Header";
 import {
@@ -14,6 +15,13 @@ import { MapLegend } from "@/components/map/MapLegend";
 import { SafetyMapWrapper } from "@/components/map/SafetyMapWrapper";
 import { SafetyScorePanel } from "@/components/report/SafetyScorePanel";
 import { NightRouteView } from "@/components/route/NightRouteView";
+import {
+  isSamePlace,
+  loadFavoritePlaces,
+  removeFavoritePlace,
+  toggleFavoritePlace,
+  type FavoritePlace,
+} from "@/lib/favorites";
 import { formatRadiusLabel } from "@/lib/safety/scoring";
 import { buildCompareShareUrl, buildSingleShareUrl } from "@/lib/shareCard";
 import type {
@@ -172,6 +180,63 @@ export function HomePageClient({
   // 첫 진입 안내 팝업 (SSR 하이드레이션 안전을 위해 초기값 false)
   const [introModalOpen, setIntroModalOpen] = useState<boolean>(false);
   const didMountIntroRef = useRef(false);
+
+  // 관심 동네 즐겨찾기 (최대 5개, localStorage)
+  const [favorites, setFavorites] = useState<FavoritePlace[]>([]);
+  const [favoriteLimitMsg, setFavoriteLimitMsg] = useState<string | null>(null);
+
+  // 안심 거점 참고 레이어 (지구대·파출소, 편의점 — 기본 OFF, ON 시에만 lazy fetch)
+  const [showPoliceLayer, setShowPoliceLayer] = useState<boolean>(false);
+  const [showConvenienceLayer, setShowConvenienceLayer] =
+    useState<boolean>(false);
+  const [policePlaces, setPolicePlaces] = useState<SafePlaceItem[]>([]);
+  const [conveniencePlaces, setConveniencePlaces] = useState<SafePlaceItem[]>(
+    []
+  );
+
+  useEffect(() => {
+    setFavorites(loadFavoritePlaces());
+  }, []);
+
+  useEffect(() => {
+    if (!showPoliceLayer && !showConvenienceLayer) {
+      return;
+    }
+    const controller = new AbortController();
+    const qs = new URLSearchParams({
+      lat: String(center.lat),
+      lng: String(center.lng),
+      radius: String(debouncedRadius),
+      kind:
+        showPoliceLayer && showConvenienceLayer
+          ? "all"
+          : showPoliceLayer
+            ? "police"
+            : "convenience",
+    });
+    fetch(`/api/safe-places?${qs.toString()}`, { signal: controller.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then(
+        (
+          data: {
+            police?: SafePlaceItem[];
+            convenience?: SafePlaceItem[];
+          } | null
+        ) => {
+          if (!data || controller.signal.aborted) return;
+          if (showPoliceLayer && Array.isArray(data.police)) {
+            setPolicePlaces(data.police);
+          }
+          if (showConvenienceLayer && Array.isArray(data.convenience)) {
+            setConveniencePlaces(data.convenience);
+          }
+        }
+      )
+      .catch(() => {
+        // 무시
+      });
+    return () => controller.abort();
+  }, [showPoliceLayer, showConvenienceLayer, center.lat, center.lng, debouncedRadius]);
 
   // 슬라이더 드래그 시 과도한 API 호출 방지를 위한 디바운스 (280ms)
   useEffect(() => {
@@ -664,6 +729,29 @@ export function HomePageClient({
     setWmsErrors((prev) => ({ ...prev, [layerKey]: message }));
   }, []);
 
+  const isCurrentFavorite = favorites.some((f) => isSamePlace(f, center));
+
+  const handleToggleFavorite = useCallback(() => {
+    setFavoriteLimitMsg(null);
+    const { list, limitReached } = toggleFavoritePlace(favorites, {
+      name: report?.locationName ?? locationName ?? "지도 선택 위치",
+      lat: Number(center.lat.toFixed(6)),
+      lng: Number(center.lng.toFixed(6)),
+      radius: radiusMeters,
+      lastScore: report?.score,
+    });
+    if (limitReached) {
+      setFavoriteLimitMsg("관심 동네는 최대 5개까지 저장할 수 있습니다.");
+      window.setTimeout(() => setFavoriteLimitMsg(null), 2500);
+      return;
+    }
+    setFavorites(list);
+  }, [center.lat, center.lng, favorites, locationName, radiusMeters, report?.locationName, report?.score]);
+
+  const handleDeleteFavorite = useCallback((place: FavoritePlace) => {
+    setFavorites((prev) => removeFavoritePlace(prev, place));
+  }, []);
+
   const radiusLabel = formatRadiusLabel(radiusMeters);
 
   return (
@@ -690,6 +778,7 @@ export function HomePageClient({
             lng: center.lng,
           }}
           currentMapReport={report}
+          favorites={favorites}
           radiusMeters={radiusMeters}
           onChangeRadius={setRadiusMeters}
           crimeType={crimeType}
@@ -725,6 +814,8 @@ export function HomePageClient({
                 onMapClick={handleMapClick}
                 locationAccuracy={locationAccuracy}
                 locationName={report?.locationName ?? locationName}
+                policePlaces={showPoliceLayer ? policePlaces : []}
+                conveniencePlaces={showConvenienceLayer ? conveniencePlaces : []}
               />
             </div>
 
@@ -737,6 +828,8 @@ export function HomePageClient({
                   isLocating={isLocating}
                   locationError={locationError}
                   currentLocationName={report?.locationName ?? locationName}
+                  favorites={favorites}
+                  onDeleteFavorite={handleDeleteFavorite}
                 />
                 <div className="inline-flex items-center gap-0.5 rounded-full border border-slate-200/90 bg-white/95 p-0.5 shadow-[0_2px_8px_rgba(15,23,42,0.08)] backdrop-blur">
                   <button
@@ -853,6 +946,14 @@ export function HomePageClient({
                   mapMode={mapMode}
                   wmsErrors={wmsErrors}
                   counts={report?.counts}
+                  showPoliceLayer={showPoliceLayer}
+                  onTogglePoliceLayer={() => setShowPoliceLayer((v) => !v)}
+                  showConvenienceLayer={showConvenienceLayer}
+                  onToggleConvenienceLayer={() =>
+                    setShowConvenienceLayer((v) => !v)
+                  }
+                  policeCount={policePlaces.length}
+                  convenienceCount={conveniencePlaces.length}
                 />
               </div>
             </div>
@@ -880,6 +981,9 @@ export function HomePageClient({
               isDefaultSaved={isDefaultSaved}
               onSaveDefaultLocation={handleSaveDefaultLocation}
               onClearDefaultLocation={handleClearDefaultLocation}
+              isFavorite={isCurrentFavorite}
+              favoriteLimitMsg={favoriteLimitMsg}
+              onToggleFavorite={handleToggleFavorite}
               onRetry={() =>
                 void fetchSafetyScore(
                   center,

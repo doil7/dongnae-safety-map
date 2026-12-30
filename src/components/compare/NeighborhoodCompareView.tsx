@@ -21,6 +21,7 @@ import {
   CompareRadarChart,
   type RadarAxis,
 } from "@/components/compare/CompareRadarChart";
+import type { FavoritePlace } from "@/lib/favorites";
 import { josaIGa, splitMyLocationPrefix } from "@/lib/korean";
 import { formatRadiusLabel } from "@/lib/safety/scoring";
 import {
@@ -92,6 +93,7 @@ interface FourCrimeRowState {
 interface NeighborhoodCompareViewProps {
   currentMapLocation: CompareLocation;
   currentMapReport?: SafetyScoreResponse | null;
+  favorites?: FavoritePlace[];
   radiusMeters: number;
   onChangeRadius: (radius: number) => void;
   crimeType: CrimeSubtypeKey;
@@ -355,6 +357,7 @@ function LocationPickerCard({
 export function NeighborhoodCompareView({
   currentMapLocation,
   currentMapReport,
+  favorites = [],
   radiusMeters,
   onChangeRadius,
   crimeType,
@@ -860,6 +863,50 @@ export function NeighborhoodCompareView({
           </button>
         </div>
       </section>
+
+      {/* 관심 동네 원클릭 비교 칩 */}
+      {favorites.length > 0 && (
+        <section className="flex items-center gap-2 overflow-x-auto rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+          <span className="shrink-0 whitespace-nowrap text-xs font-semibold text-[#4B5563]">
+            관심 동네
+          </span>
+          {favorites.length >= 2 && (
+            <button
+              type="button"
+              onClick={() => {
+                onChangeLocationA({
+                  name: favorites[0].name,
+                  lat: favorites[0].lat,
+                  lng: favorites[0].lng,
+                });
+                onChangeLocationB({
+                  name: favorites[1].name,
+                  lat: favorites[1].lat,
+                  lng: favorites[1].lng,
+                });
+              }}
+              className="shrink-0 whitespace-nowrap rounded-full bg-[#2563EB] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-blue-700"
+            >
+              저장된 2곳 바로 비교
+            </button>
+          )}
+          {favorites.map((fav) => (
+            <button
+              key={`cmp-fav-${fav.name}-${fav.lat.toFixed(4)}`}
+              type="button"
+              onClick={() => {
+                const nextLoc = { name: fav.name, lat: fav.lat, lng: fav.lng };
+                if (!locationA) onChangeLocationA(nextLoc);
+                else if (!locationB) onChangeLocationB(nextLoc);
+                else onChangeLocationA(nextLoc);
+              }}
+              className="shrink-0 whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
+            >
+              ★ {fav.name}
+            </button>
+          ))}
+        </section>
+      )}
 
       {/* 동네 A / B 검색 박스 */}
       <section className="grid grid-cols-1 gap-3 md:grid-cols-2">

@@ -8,6 +8,7 @@ import {
   ChevronUp,
   Loader2,
   RefreshCw,
+  Star,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { BlindSpotBadge } from "@/components/report/BlindSpotBadge";
@@ -53,6 +54,9 @@ interface SafetyScorePanelProps {
   isDefaultSaved?: boolean;
   onSaveDefaultLocation?: () => void;
   onClearDefaultLocation?: () => void;
+  isFavorite?: boolean;
+  favoriteLimitMsg?: string | null;
+  onToggleFavorite?: () => void;
   onRetry: () => void;
 }
 
@@ -125,6 +129,9 @@ export function SafetyScorePanel({
   isDefaultSaved = false,
   onSaveDefaultLocation,
   onClearDefaultLocation,
+  isFavorite = false,
+  favoriteLimitMsg = null,
+  onToggleFavorite,
   onRetry,
 }: SafetyScorePanelProps) {
   type SheetSnap = "collapsed" | "half" | "full";
@@ -343,9 +350,28 @@ export function SafetyScorePanel({
               </h2>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1.5">
               {isLoading && (
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-400" />
+              )}
+              {onToggleFavorite && (
+                <button
+                  type="button"
+                  onClick={onToggleFavorite}
+                  title={isFavorite ? "관심 동네 삭제" : "관심 동네 즐겨찾기 추가 (최대 5개)"}
+                  className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
+                    isFavorite
+                      ? "border-amber-300 bg-amber-50 text-amber-800"
+                      : "border-slate-200 bg-white text-[#4B5563] hover:bg-[#F9FAFB]"
+                  }`}
+                >
+                  <Star
+                    className={`h-3 w-3 ${
+                      isFavorite ? "fill-amber-500 text-amber-500" : ""
+                    }`}
+                  />
+                  <span>{isFavorite ? "저장됨" : "저장"}</span>
+                </button>
               )}
               {onSaveDefaultLocation && onClearDefaultLocation && (
                 <button
@@ -412,6 +438,12 @@ export function SafetyScorePanel({
           <p className="mt-2 text-xs leading-relaxed text-[#4B5563]">
             {displaySummary}
           </p>
+
+          {favoriteLimitMsg && (
+            <p className="mt-2 text-[11px] font-medium text-amber-700">
+              {favoriteLimitMsg}
+            </p>
+          )}
 
           {locationAccuracy && locationAccuracy > 100 && (
             <p className="mt-2.5 rounded-lg bg-[#F9FAFB] px-2.5 py-1.5 text-[11px] text-[#D97706]">

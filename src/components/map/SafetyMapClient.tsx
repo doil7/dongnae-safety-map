@@ -14,6 +14,7 @@ import {
   useMap,
   useMapEvents,
 } from "react-leaflet";
+import type { SafePlaceItem } from "@/app/api/safe-places/route";
 import { buildCategoryMarkerHtml } from "@/components/map/categoryIcons";
 import { formatRadiusLabel } from "@/lib/safety/scoring";
 import {
@@ -55,6 +56,8 @@ interface SafetyMapClientProps {
   onMapClick: (coords: LatLng) => void;
   locationAccuracy?: number | null;
   locationName?: string;
+  policePlaces?: SafePlaceItem[];
+  conveniencePlaces?: SafePlaceItem[];
 }
 
 interface FacilityCluster {
@@ -202,6 +205,8 @@ export function SafetyMapClient({
   onMapClick,
   locationAccuracy,
   locationName,
+  policePlaces = [],
+  conveniencePlaces = [],
 }: SafetyMapClientProps) {
   const [zoom, setZoom] = useState<number>(15);
   const wmsErrorLoggedRef = useRef<Partial<Record<WmsLayerKey, boolean>>>({});
@@ -789,6 +794,69 @@ export function SafetyMapClient({
           </CircleMarker>
         );
       })}
+
+      {/* 안심 거점 참고 레이어: 지구대·파출소 */}
+      {policePlaces.map((place) => (
+        <CircleMarker
+          key={`police-${place.id}`}
+          center={[place.lat, place.lng]}
+          radius={7}
+          pathOptions={{
+            color: "#ffffff",
+            weight: 2,
+            fillColor: "#2563EB",
+            fillOpacity: 0.95,
+          }}
+        >
+          <Popup>
+            <div className="max-w-[210px] text-xs">
+              <span className="inline-flex items-center rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-700">
+                치안 거점
+              </span>
+              <p className="mt-1 font-bold text-slate-900">{place.name}</p>
+              {place.address && (
+                <p className="mt-0.5 text-slate-600">{place.address}</p>
+              )}
+              {place.phone && (
+                <p className="mt-0.5 text-slate-500">{place.phone}</p>
+              )}
+              <p className="mt-1 text-[11px] text-slate-500">
+                중심으로부터 약 {place.distanceMeters}m
+              </p>
+            </div>
+          </Popup>
+        </CircleMarker>
+      ))}
+
+      {/* 안심 거점 참고 레이어: 편의점 (CS2) */}
+      {conveniencePlaces.map((place) => (
+        <CircleMarker
+          key={`cs-${place.id}`}
+          center={[place.lat, place.lng]}
+          radius={5.5}
+          pathOptions={{
+            color: "#ffffff",
+            weight: 1.5,
+            fillColor: "#059669",
+            fillOpacity: 0.9,
+          }}
+        >
+          <Popup>
+            <div className="max-w-[210px] text-xs">
+              <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                편의점 (안심 대피처)
+              </span>
+              <p className="mt-1 font-bold text-slate-900">{place.name}</p>
+              {place.address && (
+                <p className="mt-0.5 text-slate-600">{place.address}</p>
+              )}
+              <p className="mt-1 text-[11px] text-slate-500">
+                중심으로부터 약 {place.distanceMeters}m
+              </p>
+            </div>
+          </Popup>
+        </CircleMarker>
+      ))}
     </MapContainer>
   );
 }

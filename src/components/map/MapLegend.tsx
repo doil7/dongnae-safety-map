@@ -66,6 +66,12 @@ interface MapLegendProps {
   mapMode: MapMode;
   wmsErrors?: Partial<Record<WmsLayerKey, string>>;
   counts?: CategoryCounts;
+  showPoliceLayer?: boolean;
+  onTogglePoliceLayer?: () => void;
+  showConvenienceLayer?: boolean;
+  onToggleConvenienceLayer?: () => void;
+  policeCount?: number;
+  convenienceCount?: number;
 }
 
 const ORDERED_CATEGORIES: SafetyCategory[] = [
@@ -89,6 +95,12 @@ export function MapLegend({
   mapMode,
   wmsErrors,
   counts,
+  showPoliceLayer = false,
+  onTogglePoliceLayer,
+  showConvenienceLayer = false,
+  onToggleConvenienceLayer,
+  policeCount = 0,
+  convenienceCount = 0,
 }: MapLegendProps) {
   const [open, setOpen] = useState(false);
   const [auxOpen, setAuxOpen] = useState(false);
@@ -241,6 +253,49 @@ export function MapLegend({
               대량 구역(1~2km)은 지도 성능을 위해 종류별 최대 250개까지 표시
             </p>
           </div>
+
+          {/* 안심 거점 참고 레이어 (지구대·파출소, 편의점 — 기본 OFF, 클릭 시 호출) */}
+          {(onTogglePoliceLayer || onToggleConvenienceLayer) && (
+            <div className="space-y-1.5 border-t border-slate-100 pt-2">
+              <p className="text-[11px] font-semibold text-[#4B5563]">
+                안심 거점 (참고 · 점수 미반영)
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {onTogglePoliceLayer && (
+                  <button
+                    type="button"
+                    onClick={onTogglePoliceLayer}
+                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                      showPoliceLayer
+                        ? "border-[#2563EB] bg-blue-50 text-[#1D4ED8]"
+                        : "border-slate-200 bg-white text-[#4B5563] hover:bg-[#F9FAFB]"
+                    }`}
+                  >
+                    <span className="h-2 w-2 rounded-full bg-[#2563EB]" />
+                    지구대·파출소
+                    {showPoliceLayer && policeCount > 0 ? ` ${policeCount}` : ""}
+                  </button>
+                )}
+                {onToggleConvenienceLayer && (
+                  <button
+                    type="button"
+                    onClick={onToggleConvenienceLayer}
+                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                      showConvenienceLayer
+                        ? "border-[#059669] bg-emerald-50 text-[#047857]"
+                        : "border-slate-200 bg-white text-[#4B5563] hover:bg-[#F9FAFB]"
+                    }`}
+                  >
+                    <span className="h-2 w-2 rounded-full bg-[#059669]" />
+                    편의점
+                    {showConvenienceLayer && convenienceCount > 0
+                      ? ` ${convenienceCount}`
+                      : ""}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* 보조 레이어: 치안사고통계 */}
           <div className="border-t border-slate-100 pt-2">

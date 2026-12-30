@@ -20,8 +20,9 @@ const GRADE_COLORS: Record<
   위험: { main: "#dc2626", soft: "#fef2f2", border: "#fecaca" },
 };
 
+const WATERMARK_TITLE = "동네 안전 지도 · dongnae-safety-map.vercel.app";
 const SOURCE_FOOTER =
-  "출처: 행정안전부 생활안전지도 · 공공데이터포털 (도로 구간 밀도 분석 기준)";
+  "공공데이터 기반 참고 지표 · 행정안전부 생활안전지도 · 공공데이터포털";
 
 /** 단일 동네 공유 URL 생성 (좌표 소수점 5자리) */
 export function buildSingleShareUrl(params: {
@@ -362,11 +363,15 @@ export async function renderSingleReportCardDataUrl(
     "위험 면적 대비 방범 시설 밀도가 균형 있게 유지되고 있습니다.";
   ctx.fillText(reasonText.slice(0, 48), 96, 1192);
 
-  // 하단 출처
-  ctx.fillStyle = "#64748b";
+  // 하단 워터마크 + 참고 안내
   ctx.textAlign = "center";
-  ctx.font = `500 22px ${FONT_STACK}`;
-  ctx.fillText(SOURCE_FOOTER, width / 2, 1296);
+  ctx.fillStyle = "#0f172a";
+  ctx.font = `700 22px ${FONT_STACK}`;
+  ctx.fillText(WATERMARK_TITLE, width / 2, 1278);
+
+  ctx.fillStyle = "#64748b";
+  ctx.font = `500 19px ${FONT_STACK}`;
+  ctx.fillText(SOURCE_FOOTER, width / 2, 1312);
   ctx.textAlign = "left";
 
   return canvas.toDataURL("image/png");
@@ -548,11 +553,15 @@ export async function renderCompareReportCardDataUrl(params: {
     ctx.fillText(row.b, 720, y + 12);
   });
 
-  // 하단 출처
-  ctx.fillStyle = "#64748b";
+  // 하단 워터마크 + 참고 안내
   ctx.textAlign = "center";
-  ctx.font = `500 22px ${FONT_STACK}`;
-  ctx.fillText(SOURCE_FOOTER, width / 2, 1296);
+  ctx.fillStyle = "#0f172a";
+  ctx.font = `700 22px ${FONT_STACK}`;
+  ctx.fillText(WATERMARK_TITLE, width / 2, 1278);
+
+  ctx.fillStyle = "#64748b";
+  ctx.font = `500 19px ${FONT_STACK}`;
+  ctx.fillText(SOURCE_FOOTER, width / 2, 1312);
   ctx.textAlign = "left";
 
   return canvas.toDataURL("image/png");
