@@ -2,6 +2,7 @@
 
 import { ChevronDown, ChevronUp, Layers, X } from "lucide-react";
 import { useState } from "react";
+import { useI18n } from "@/components/providers/LanguageProvider";
 import {
   CRIME_STATS_WMS_CONFIG,
   CRIME_SUBTYPE_WMS_CONFIG,
@@ -102,6 +103,7 @@ export function MapLegend({
   policeCount = 0,
   convenienceCount = 0,
 }: MapLegendProps) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [auxOpen, setAuxOpen] = useState(false);
   const [hoveredTip, setHoveredTip] = useState<string | null>(null);
@@ -121,7 +123,7 @@ export function MapLegend({
         <div className="absolute bottom-full left-0 z-[600] mb-2 w-[310px] max-w-[calc(100vw-1.5rem)] space-y-2.5 rounded-2xl border border-slate-200 bg-white p-3 shadow-lg">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-[#111827]">
-              지도 레이어 · 범례
+              {t.legend.title}
             </span>
             <button
               type="button"
@@ -144,7 +146,7 @@ export function MapLegend({
           {/* 지도 색상 레이어 */}
           <div className="space-y-1.5">
             <p className="text-[11px] font-semibold text-[#4B5563]">
-              색상 레이어
+              {t.legend.colorLayers}
             </p>
             <div className="flex flex-wrap gap-1.5">
               {visibleWmsKeys.map((key) => {
@@ -249,16 +251,14 @@ export function MapLegend({
                 );
               })}
             </div>
-            <p className="text-[10px] text-[#6B7280]">
-              대량 구역(1~2km)은 지도 성능을 위해 종류별 최대 250개까지 표시
-            </p>
+            <p className="text-[10px] text-[#6B7280]">{t.legend.capHint}</p>
           </div>
 
           {/* 안심 거점 참고 레이어 (지구대·파출소, 편의점 — 기본 OFF, 클릭 시 호출) */}
           {(onTogglePoliceLayer || onToggleConvenienceLayer) && (
             <div className="space-y-1.5 border-t border-slate-100 pt-2">
               <p className="text-[11px] font-semibold text-[#4B5563]">
-                안심 거점 (참고 · 점수 미반영)
+                {t.legend.safePlacesTitle}
               </p>
               <div className="flex flex-wrap gap-1.5">
                 {onTogglePoliceLayer && (
@@ -272,7 +272,7 @@ export function MapLegend({
                     }`}
                   >
                     <span className="h-2 w-2 rounded-full bg-[#2563EB]" />
-                    지구대·파출소
+                    {t.legend.police}
                     {showPoliceLayer && policeCount > 0 ? ` ${policeCount}` : ""}
                   </button>
                 )}
@@ -287,7 +287,7 @@ export function MapLegend({
                     }`}
                   >
                     <span className="h-2 w-2 rounded-full bg-[#059669]" />
-                    편의점
+                    {t.legend.convenience}
                     {showConvenienceLayer && convenienceCount > 0
                       ? ` ${convenienceCount}`
                       : ""}
@@ -349,7 +349,7 @@ export function MapLegend({
         className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/90 bg-white/95 px-3 py-2 text-xs font-semibold text-[#111827] shadow-[0_2px_8px_rgba(15,23,42,0.08)] backdrop-blur transition hover:bg-[#F9FAFB]"
       >
         <Layers className="h-3.5 w-3.5 text-[#4B5563]" />
-        <span>범례 · 레이어</span>
+        <span>{t.legend.button}</span>
         {activeCount > 0 && (
           <span className="rounded-full bg-[#2563EB] px-1.5 py-0.5 text-[10px] font-bold leading-none text-white tabular-nums">
             {activeCount}

@@ -1,6 +1,9 @@
 "use client";
 
-import { ShieldCheck } from "lucide-react";
+import { ChevronDown, Globe, ShieldCheck } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useI18n } from "@/components/providers/LanguageProvider";
+import { SUPPORTED_LANGS } from "@/lib/i18n";
 import type { AppTab } from "@/types/safety";
 
 interface HeaderProps {
@@ -13,58 +16,132 @@ interface HeaderProps {
 }
 
 /**
- * 화이트 실서비스 유틸리티 톤 상단 헤더 (h-14, 코발트 포인트 + 하단 2px 밑줄 탭)
+ * 화이트 실서비스 유틸리티 톤 상단 헤더 (h-14, 코발트 포인트 + 하단 2px 밑줄 탭 + 4개 국어 스위처)
  */
 export function Header({ activeTab, onTabChange, onLogoClick }: HeaderProps) {
+  const { lang, setLang, t } = useI18n();
+  const [langOpen, setLangOpen] = useState(false);
+  const langRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!langOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (langRef.current && !langRef.current.contains(e.target as Node)) {
+        setLangOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onOutside);
+    return () => document.removeEventListener("mousedown", onOutside);
+  }, [langOpen]);
+
   const tabs: Array<{
     key: AppTab;
     desktopLabel: string;
     mobileLabel: string;
   }> = [
-    { key: "score", desktopLabel: "안전 지도", mobileLabel: "지도" },
-    { key: "compare", desktopLabel: "동네 비교", mobileLabel: "비교" },
-    { key: "nightRoute", desktopLabel: "야간 안전 경로", mobileLabel: "경로" },
+    {
+      key: "score",
+      desktopLabel: t.tabs.scoreDesktop,
+      mobileLabel: t.tabs.scoreMobile,
+    },
+    {
+      key: "compare",
+      desktopLabel: t.tabs.compareDesktop,
+      mobileLabel: t.tabs.compareMobile,
+    },
+    {
+      key: "nightRoute",
+      desktopLabel: t.tabs.routeDesktop,
+      mobileLabel: t.tabs.routeMobile,
+    },
   ];
+
+  const currentLangObj =
+    SUPPORTED_LANGS.find((l) => l.code === lang) ?? SUPPORTED_LANGS[0];
 
   return (
     <header className="sticky top-0 z-30 h-14 border-b border-slate-200 bg-white">
-      <div className="mx-auto flex h-full max-w-[1600px] items-center justify-between gap-4 px-4 sm:px-6">
+      <div className="mx-auto flex h-full max-w-[1600px] items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6">
         {/* 좌측 심볼 + 텍스트 로고 (클릭 시 앱 상태 초기화) */}
         <button
           type="button"
           onClick={onLogoClick ?? (() => onTabChange("score"))}
           aria-label="동네 안전 지도 초기화"
-          className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap text-base font-bold tracking-tight text-[#111827] transition-opacity active:opacity-75 sm:text-lg"
+          className="inline-flex min-w-0 shrink cursor-pointer items-center gap-1 whitespace-nowrap text-[13px] font-bold tracking-tight text-[#111827] transition-opacity active:opacity-75 sm:gap-1.5 sm:text-lg"
         >
           <ShieldCheck
-            className="h-5 w-5 shrink-0 text-[#2563EB]"
+            className="h-[18px] w-[18px] shrink-0 text-[#2563EB] sm:h-5 sm:w-5"
             strokeWidth={2}
             aria-hidden="true"
           />
-          <span>동네 안전 지도</span>
+          <span className="truncate">{t.appName}</span>
         </button>
 
-        {/* 우측 3탭 (코발트 하단 2px 밑줄 active) */}
-        <nav className="flex h-full items-center gap-4 sm:gap-7">
-          {tabs.map((tab) => {
-            const isActive = activeTab === tab.key;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => onTabChange(tab.key)}
-                className={`relative flex h-full items-center whitespace-nowrap border-b-2 text-[13px] font-semibold transition sm:text-sm ${
-                  isActive
-                    ? "border-[#2563EB] text-[#111827]"
-                    : "border-transparent text-[#6B7280] hover:text-[#111827]"
-                }`}
-              >
-                <span className="hidden sm:inline">{tab.desktopLabel}</span>
-                <span className="sm:hidden">{tab.mobileLabel}</span>
-              </button>
-            );
-          })}
-        </nav>
+        {/* 우측 3탭 + 언어 선택 드롭다운 */}
+        <div className="flex h-full shrink-0 items-center gap-2.5 sm:gap-6">
+          <nav className="flex h-full items-center gap-2.5 sm:gap-7">
+            {tabs.map((tab) => {
+              const isActive = activeTab === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => onTabChange(tab.key)}
+                  className={`relative flex h-full shrink-0 items-center whitespace-nowrap border-b-2 text-[12px] font-semibold transition sm:text-sm ${
+                    isActive
+                      ? "border-[#2563EB] text-[#111827]"
+                      : "border-transparent text-[#6B7280] hover:text-[#111827]"
+                  }`}
+                >
+                  <span className="hidden sm:inline">{tab.desktopLabel}</span>
+                  <span className="sm:hidden">{tab.mobileLabel}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* 언어 선택 드롭다운 (z-[600]) */}
+          <div ref={langRef} className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => setLangOpen((v) => !v)}
+              aria-label="Select language"
+              className="inline-flex min-h-[32px] items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-[11px] font-semibold text-[#111827] transition hover:bg-slate-50 sm:min-h-[34px] sm:px-2 sm:text-xs"
+            >
+              <Globe className="h-3.5 w-3.5 text-[#4B5563]" />
+              <span>{currentLangObj.shortLabel}</span>
+              <ChevronDown className="hidden h-3 w-3 text-slate-400 sm:block" />
+            </button>
+
+            {langOpen && (
+              <div className="absolute right-0 top-full z-[600] mt-1.5 w-32 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
+                {SUPPORTED_LANGS.map((item) => {
+                  const active = item.code === lang;
+                  return (
+                    <button
+                      key={item.code}
+                      type="button"
+                      onClick={() => {
+                        setLang(item.code);
+                        setLangOpen(false);
+                      }}
+                      className={`flex w-full items-center justify-between px-3 py-2 text-left text-xs transition hover:bg-slate-50 ${
+                        active
+                          ? "font-bold text-[#2563EB]"
+                          : "font-medium text-[#111827]"
+                      }`}
+                    >
+                      <span>{item.label}</span>
+                      <span className="text-[10px] text-slate-400">
+                        {item.shortLabel}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
       </div>
     </header>
   );

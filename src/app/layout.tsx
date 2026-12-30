@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Analytics } from "@vercel/analytics/next";
+import { LanguageProvider } from "@/components/providers/LanguageProvider";
 import "./globals.css";
 
 const SITE_URL = "https://dongnae-safety-map.vercel.app";
@@ -53,7 +54,7 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-screen bg-white text-[#111827] antialiased">
-        {children}
+        <LanguageProvider>{children}</LanguageProvider>
         <Analytics />
       </body>
     </html>

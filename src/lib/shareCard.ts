@@ -1,3 +1,4 @@
+import { DICT, buildLocalizedSummary, type Lang } from "@/lib/i18n";
 import { formatRadiusLabel } from "@/lib/safety/scoring";
 import { CRIME_SUBTYPE_WMS_CONFIG } from "@/lib/safety/wmsConfig";
 import type {
@@ -121,12 +122,14 @@ function calcDensity(count: number, radiusMeters: number): string {
  */
 export async function renderSingleReportCardDataUrl(
   report: SafetyScoreResponse,
-  crimeType: CrimeSubtypeKey
+  crimeType: CrimeSubtypeKey,
+  lang: Lang = "ko"
 ): Promise<string> {
   if (typeof document !== "undefined" && document.fonts?.ready) {
     await document.fonts.ready;
   }
 
+  const t = DICT[lang];
   const width = 1080;
   const height = 1350;
   const canvas = document.createElement("canvas");
@@ -137,8 +140,9 @@ export async function renderSingleReportCardDataUrl(
 
   const gradeColor = GRADE_COLORS[report.grade];
   const radiusLabel = formatRadiusLabel(report.radiusMeters);
-  const crimeLabel = CRIME_SUBTYPE_WMS_CONFIG[crimeType]?.label ?? "전체";
-  const locationTitle = report.locationName ?? "지도 선택 위치";
+  const crimeLabel = t.crimeTypes[crimeType] ?? t.crimeTypes.all;
+  const locationTitle = report.locationName ?? t.panel.defaultLocationName;
+  const localizedSummary = buildLocalizedSummary(report, crimeType, lang);
 
   // 배경
   ctx.fillStyle = "#f8fafc";
@@ -150,7 +154,7 @@ export async function renderSingleReportCardDataUrl(
 
   ctx.fillStyle = "#94a3b8";
   ctx.font = `600 24px ${FONT_STACK}`;
-  ctx.fillText("동네 안전 지도", 72, 74);
+  ctx.fillText(t.appName, 72, 74);
 
   ctx.fillStyle = "#ffffff";
   ctx.font = `800 52px ${FONT_STACK}`;
@@ -211,12 +215,12 @@ export async function renderSingleReportCardDataUrl(
   ctx.stroke();
   ctx.fillStyle = gradeColor.main;
   ctx.font = `700 24px ${FONT_STACK}`;
-  ctx.fillText(`안전 등급 · ${report.grade}`, 386, 333);
+  ctx.fillText(t.grades[report.grade], 386, 333);
 
   // 한 줄 요약 (줄바꿈)
   ctx.fillStyle = "#1e293b";
   ctx.font = `600 27px ${FONT_STACK}`;
-  const summaryLines = wrapText(ctx, report.summary, 600).slice(0, 3);
+  const summaryLines = wrapText(ctx, localizedSummary, 600).slice(0, 3);
   summaryLines.forEach((line, idx) => {
     ctx.fillText(line, 356, 396 + idx * 38);
   });
@@ -367,11 +371,11 @@ export async function renderSingleReportCardDataUrl(
   ctx.textAlign = "center";
   ctx.fillStyle = "#0f172a";
   ctx.font = `700 22px ${FONT_STACK}`;
-  ctx.fillText(WATERMARK_TITLE, width / 2, 1278);
+  ctx.fillText(t.share.watermark, width / 2, 1278);
 
   ctx.fillStyle = "#64748b";
   ctx.font = `500 19px ${FONT_STACK}`;
-  ctx.fillText(SOURCE_FOOTER, width / 2, 1312);
+  ctx.fillText(t.share.footer, width / 2, 1312);
   ctx.textAlign = "left";
 
   return canvas.toDataURL("image/png");

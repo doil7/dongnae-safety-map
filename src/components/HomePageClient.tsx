@@ -15,6 +15,7 @@ import { MapLegend } from "@/components/map/MapLegend";
 import { SafetyMapWrapper } from "@/components/map/SafetyMapWrapper";
 import { SafetyScorePanel } from "@/components/report/SafetyScorePanel";
 import { NightRouteView } from "@/components/route/NightRouteView";
+import { useI18n } from "@/components/providers/LanguageProvider";
 import {
   isSamePlace,
   loadFavoritePlaces,
@@ -85,6 +86,7 @@ export function HomePageClient({
 }: {
   initialState: InitialRouteState;
 }) {
+  const { t } = useI18n();
   const [activeTab, setActiveTab] = useState<AppTab>(initialState.tab);
   const [center, setCenter] = useState<LatLng>(
     initialState.center ?? DEFAULT_CENTER
@@ -458,6 +460,17 @@ export function HomePageClient({
           const acc = Number.isFinite(pos.coords.accuracy)
             ? pos.coords.accuracy
             : null;
+          // PC IP 기반 고오차(>3km) 자동 위치 응답 시 엉뚱한 지역 이동 방지 -> 기본 지역 유지
+          if (isAuto && acc !== null && acc > 3000) {
+            setIsLocating(false);
+            try {
+              window.sessionStorage.setItem(AUTO_GEO_TRIED_KEY, "1");
+            } catch {
+              // 무시
+            }
+            setReadyToFetch(true);
+            return;
+          }
           setIsLocating(false);
           setLocationAccuracy(acc);
           setLocationName("내 위치");
@@ -920,7 +933,7 @@ export function HomePageClient({
                         : "text-[#4B5563] hover:bg-slate-100"
                     }`}
                   >
-                    기본·밤길
+                    {t.modes.default}
                   </button>
                   <button
                     type="button"
@@ -931,7 +944,7 @@ export function HomePageClient({
                         : "text-[#4B5563] hover:bg-slate-100"
                     }`}
                   >
-                    아이·학부모
+                    {t.modes.child}
                   </button>
                 </div>
               </div>

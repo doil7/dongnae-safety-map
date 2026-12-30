@@ -14,6 +14,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useI18n } from "@/components/providers/LanguageProvider";
 import { RouteMapWrapper } from "@/components/route/RouteMapWrapper";
 import type {
   AnalyzedRoute,
@@ -67,6 +68,7 @@ function PointSearchBox({
   badgeClass: string;
   onSelect: (pt: RoutePoint) => void;
 }) {
+  const { lang } = useI18n();
   const [query, setQuery] = useState(value?.name ?? "");
   const [results, setResults] = useState<GeocodeResult[]>([]);
   const [isOpen, setIsOpen] = useState(false);
@@ -101,7 +103,9 @@ function PointSearchBox({
     if (!q) return;
     setIsSearching(true);
     try {
-      const res = await fetch(`/api/geocode?q=${encodeURIComponent(q)}`);
+      const res = await fetch(
+        `/api/geocode?q=${encodeURIComponent(q)}&lang=${lang}`
+      );
       if (res.ok) {
         const data = (await res.json()) as { results?: GeocodeResult[] };
         setResults(data.results ?? []);
@@ -648,11 +652,11 @@ export function NightRouteView({
           </div>
         </div>
 
-        <div
-          className={`custom-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-4 lg:pointer-events-auto lg:h-full ${
-            sheetSnap === "collapsed" ? "pointer-events-none" : ""
-          }`}
-        >
+      <div
+        className={`custom-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] lg:pointer-events-auto lg:h-full lg:pb-4 ${
+          sheetSnap === "collapsed" ? "pointer-events-none" : ""
+        }`}
+      >
           {/* 일반(주간) 길찾기 vs 야간 안전 경로 안내 + 선 색상 범례 */}
           <div className="rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2">
             <button

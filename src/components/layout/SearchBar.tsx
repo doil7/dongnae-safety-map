@@ -2,6 +2,7 @@
 
 import { LocateFixed, Loader2, MapPin, Search, Star, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useI18n } from "@/components/providers/LanguageProvider";
 import {
   POPULAR_REGION_PRESETS,
   type FavoritePlace,
@@ -47,6 +48,7 @@ export function SearchBar({
   favorites = [],
   onDeleteFavorite,
 }: SearchBarProps) {
+  const { lang, t } = useI18n();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<GeocodeResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
@@ -96,7 +98,9 @@ export function SearchBar({
 
     setIsSearching(true);
     try {
-      const res = await fetch(`/api/geocode?q=${encodeURIComponent(trimmed)}`);
+      const res = await fetch(
+        `/api/geocode?q=${encodeURIComponent(trimmed)}&lang=${lang}`
+      );
       if (res.ok) {
         const data = (await res.json()) as { results?: GeocodeResult[] };
         const items = data.results ?? [];
@@ -143,7 +147,7 @@ export function SearchBar({
           onFocus={() => {
             if (results.length > 0) setIsOpen(true);
           }}
-          placeholder="동네, 지하철역, 주소 검색 (예: 강남역, 홍대입구, 신림동)"
+          placeholder={t.search.placeholder}
           className="h-11 w-full bg-transparent px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
         />
         {query && (
@@ -168,7 +172,7 @@ export function SearchBar({
           {isSearching ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
           ) : (
-            "검색"
+            t.search.button
           )}
         </button>
       </form>
@@ -178,7 +182,7 @@ export function SearchBar({
         <div className="max-h-64 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl">
           {results.length === 0 ? (
             <p className="px-3 py-4 text-center text-xs text-slate-500">
-              검색 결과가 없습니다. 다른 역 이름이나 지도로 직접 클릭해 보세요.
+              {t.search.noResults}
             </p>
           ) : (
             <ul className="space-y-0.5">
@@ -231,7 +235,7 @@ export function SearchBar({
           ) : (
             <LocateFixed className="h-3.5 w-3.5" />
           )}
-          <span>{isLocating ? "위치 찾는 중" : "내 위치"}</span>
+          <span>{isLocating ? t.search.locating : t.search.myLocation}</span>
         </button>
 
         {favorites.map((fav) => (
@@ -273,7 +277,7 @@ export function SearchBar({
               onClick={() => onSelectLocation(preset)}
               className="shrink-0 whitespace-nowrap rounded-full border border-slate-200 bg-white/95 px-2.5 py-1 text-xs font-medium text-slate-700 shadow-sm transition hover:border-slate-400 hover:bg-white"
             >
-              {preset.name}
+              {t.presets[preset.name] ?? preset.name}
             </button>
           ))
         ) : (

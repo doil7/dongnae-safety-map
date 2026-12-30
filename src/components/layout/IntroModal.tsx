@@ -2,6 +2,7 @@
 
 import { GitCompareArrows, MapPin, Route, X } from "lucide-react";
 import { useEffect } from "react";
+import { useI18n } from "@/components/providers/LanguageProvider";
 
 export const INTRO_MODAL_HIDE_UNTIL_KEY = "safety_intro_modal_hide_until";
 
@@ -39,28 +40,12 @@ interface IntroModalProps {
   onClose: (hideDuration?: "day" | "week") => void;
 }
 
-const GUIDE_ITEMS = [
-  {
-    icon: MapPin,
-    label: "안전 지도",
-    desc: "동네 검색이나 '내 위치'로 반경 500m 안전 점수·CCTV·보안등 확인",
-  },
-  {
-    icon: GitCompareArrows,
-    label: "동네 비교",
-    desc: "이사 예정지나 자주 가는 두 동네의 안전 인프라·4대 범죄 유형 비교",
-  },
-  {
-    icon: Route,
-    label: "야간 경로",
-    desc: "밤길 이동 시 가로등과 CCTV가 많은 구간 위주로 경로 확인",
-  },
-];
-
 /**
- * 첫 진입 안내 팝업 모달 (z-[2000], ESC/배경/X 닫기 지원)
+ * 첫 진입 안내 팝업 모달 (z-[2000], ESC/배경/X 닫기 지원, 다국어 대응)
  */
 export function IntroModal({ isOpen, onClose }: IntroModalProps) {
+  const { t } = useI18n();
+
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -72,9 +57,15 @@ export function IntroModal({ isOpen, onClose }: IntroModalProps) {
 
   if (!isOpen) return null;
 
+  const guideItems = [
+    { icon: MapPin, label: t.intro.safeMapTitle, desc: t.intro.safeMapDesc },
+    { icon: GitCompareArrows, label: t.intro.compareTitle, desc: t.intro.compareDesc },
+    { icon: Route, label: t.intro.routeTitle, desc: t.intro.routeDesc },
+  ];
+
   return (
     <div
-      className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/50 p-4"
+      className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/50 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="intro-modal-title"
@@ -84,27 +75,25 @@ export function IntroModal({ isOpen, onClose }: IntroModalProps) {
         className="max-h-[85dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* 상단 제목 + X 닫기 */}
         <div className="flex items-start justify-between gap-3">
           <h2
             id="intro-modal-title"
             className="break-keep text-base font-bold tracking-tight text-[#111827] sm:text-lg"
           >
-            동네 안전 지도, 이렇게 활용해 보세요
+            {t.intro.title}
           </h2>
           <button
             type="button"
             onClick={() => onClose()}
-            aria-label="닫기"
-            className="-mt-0.5 -mr-1 shrink-0 rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+            aria-label={t.intro.close}
+            className="-mt-0.5 -mr-1 shrink-0 rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        {/* 본문 리스트 */}
         <ul className="mt-4 space-y-3">
-          {GUIDE_ITEMS.map(({ icon: Icon, label, desc }) => (
+          {guideItems.map(({ icon: Icon, label, desc }) => (
             <li
               key={label}
               className="flex items-start gap-3 rounded-xl bg-[#F9FAFB] p-3"
@@ -120,37 +109,35 @@ export function IntroModal({ isOpen, onClose }: IntroModalProps) {
           ))}
         </ul>
 
-        {/* 하단 참고 문구 */}
         <p className="mt-4 break-keep text-[11px] text-[#6B7280]">
-          모든 분석 결과는 공공데이터 기반 참고용 정보입니다.
+          {t.intro.note}
         </p>
 
-        {/* 하단 버튼 영역 */}
         <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3.5">
           <div className="flex items-center gap-2.5 text-[11px] font-medium text-[#6B7280]">
             <button
               type="button"
               onClick={() => onClose("day")}
-              className="whitespace-nowrap transition hover:text-[#111827]"
+              className="min-h-[36px] whitespace-nowrap transition hover:text-[#111827]"
             >
-              오늘 하루 안 보기
+              {t.intro.hideDay}
             </button>
             <span className="h-3 w-px bg-slate-200" aria-hidden="true" />
             <button
               type="button"
               onClick={() => onClose("week")}
-              className="whitespace-nowrap transition hover:text-[#111827]"
+              className="min-h-[36px] whitespace-nowrap transition hover:text-[#111827]"
             >
-              1주일 안 보기
+              {t.intro.hideWeek}
             </button>
           </div>
 
           <button
             type="button"
             onClick={() => onClose()}
-            className="shrink-0 whitespace-nowrap rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-700"
+            className="min-h-[38px] shrink-0 whitespace-nowrap rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-700"
           >
-            닫기
+            {t.intro.close}
           </button>
         </div>
       </div>

@@ -2,6 +2,8 @@
 
 import { Check, Copy, Download, Link2, Loader2, X } from "lucide-react";
 import { useState } from "react";
+import { useI18n } from "@/components/providers/LanguageProvider";
+import { buildLocalizedSummary } from "@/lib/i18n";
 import { formatRadiusLabel } from "@/lib/safety/scoring";
 import {
   buildSingleShareUrl,
@@ -21,6 +23,7 @@ export function ReportShareSlot({
   report,
   crimeType = "all",
 }: ReportShareSlotProps) {
+  const { lang, t } = useI18n();
   const [copiedSummary, setCopiedSummary] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedImage, setCopiedImage] = useState(false);
@@ -74,7 +77,11 @@ export function ReportShareSlot({
     setIsGenerating(true);
     setImageCopyHint(null);
     try {
-      const dataUrl = await renderSingleReportCardDataUrl(report, crimeType);
+      const dataUrl = await renderSingleReportCardDataUrl(
+        report,
+        crimeType,
+        lang
+      );
       setPreviewUrl(dataUrl);
     } finally {
       setIsGenerating(false);
@@ -129,12 +136,12 @@ export function ReportShareSlot({
           {copiedSummary ? (
             <>
               <Check className="h-3.5 w-3.5 text-[#059669]" />
-              <span>복사됨</span>
+              <span>{t.share.copied}</span>
             </>
           ) : (
             <>
               <Copy className="h-3.5 w-3.5 text-[#6B7280]" />
-              <span>요약 복사</span>
+              <span>{t.share.copySummary}</span>
             </>
           )}
         </button>
@@ -142,17 +149,17 @@ export function ReportShareSlot({
         <button
           type="button"
           onClick={() => void handleCopyLink()}
-          className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs font-medium text-[#111827] transition hover:bg-[#F9FAFB]"
+          className="inline-flex min-h-[38px] items-center justify-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs font-medium text-[#111827] transition hover:bg-[#F9FAFB]"
         >
           {copiedLink ? (
             <>
               <Check className="h-3.5 w-3.5 text-[#059669]" />
-              <span>복사됨</span>
+              <span>{t.share.copied}</span>
             </>
           ) : (
             <>
               <Link2 className="h-3.5 w-3.5 text-[#6B7280]" />
-              <span>링크 복사</span>
+              <span>{t.share.copyLink}</span>
             </>
           )}
         </button>
@@ -161,14 +168,14 @@ export function ReportShareSlot({
           type="button"
           onClick={() => void handleOpenCardPreview()}
           disabled={isGenerating}
-          className="inline-flex items-center justify-center gap-1 rounded-lg bg-[#2563EB] px-2 py-2 text-xs font-semibold text-white transition hover:bg-blue-700 disabled:opacity-60"
+          className="inline-flex min-h-[38px] items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-[#2563EB] px-2 py-2 text-xs font-semibold text-white transition hover:bg-blue-700 disabled:opacity-60"
         >
           {isGenerating ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
           ) : (
             <Download className="h-3.5 w-3.5" />
           )}
-          <span>카드 저장</span>
+          <span>{t.share.saveCard}</span>
         </button>
       </div>
 

@@ -2,6 +2,7 @@
 
 import { ChevronDown, ChevronUp, HelpCircle } from "lucide-react";
 import { useState } from "react";
+import { useI18n } from "@/components/providers/LanguageProvider";
 import { formatRadiusLabel } from "@/lib/safety/scoring";
 import { CRIME_SUBTYPE_WMS_CONFIG } from "@/lib/safety/wmsConfig";
 import type {
@@ -52,19 +53,20 @@ export function MetricBreakdown({
   crimeType = "all",
   hasStreetLightData = true,
 }: MetricBreakdownProps) {
+  const { t } = useI18n();
   const [openTooltip, setOpenTooltip] = useState<"crime" | "flood" | null>(
     null
   );
   const [showFormula, setShowFormula] = useState(false);
 
   const radiusLabel = formatRadiusLabel(radiusMeters);
-  const crimeLabel = CRIME_SUBTYPE_WMS_CONFIG[crimeType]?.label ?? "전체";
+  const crimeLabel = t.crimeTypes[crimeType] ?? t.crimeTypes.all;
   const hasPixelRisk = Boolean(wmsRisk);
 
   const hazardRows = [
     {
       key: "crime" as const,
-      title: `범죄주의 (${crimeLabel})`,
+      title: t.panel.crimeHazardTitle(crimeLabel),
       count: counts.crime,
       impact: breakdown.crimePenalty,
       metric: wmsRisk?.crime,
@@ -74,7 +76,7 @@ export function MetricBreakdown({
     },
     {
       key: "flood" as const,
-      title: "침수흔적",
+      title: t.panel.floodHazardTitle,
       count: counts.flood,
       impact: breakdown.floodPenalty,
       metric: wmsRisk?.flood,
@@ -87,7 +89,7 @@ export function MetricBreakdown({
   const facilityItems = [
     {
       key: "cctv" as const,
-      label: "CCTV",
+      label: t.panel.cctv,
       count: counts.cctv,
       bonus: breakdown.cctvBonus,
       barPct: Math.min(100, (breakdown.cctvBonus / 14) * 100),
@@ -95,7 +97,7 @@ export function MetricBreakdown({
     },
     {
       key: "emergencyBell" as const,
-      label: "비상벨",
+      label: t.panel.bell,
       count: counts.emergencyBell,
       bonus: breakdown.emergencyBellBonus,
       barPct: Math.min(100, (breakdown.emergencyBellBonus / 8) * 100),
@@ -103,7 +105,7 @@ export function MetricBreakdown({
     },
     {
       key: "streetLight" as const,
-      label: "보안등",
+      label: t.panel.streetLight,
       count: counts.streetLight,
       bonus: breakdown.streetLightBonus,
       barPct: Math.min(100, (breakdown.streetLightBonus / 8) * 100),
@@ -117,12 +119,12 @@ export function MetricBreakdown({
       <section>
         <div className="mb-3 flex items-center justify-between">
           <h3 className="text-xs font-bold text-[#111827]">
-            위험 요소 · 반경 {radiusLabel}
+            {t.panel.hazardSection(radiusLabel)}
           </h3>
           <span className="text-xs font-semibold tabular-nums text-[#DC2626]">
             {hasPixelRisk
-              ? `${breakdown.hazardPenalty.toFixed(1)}점`
-              : `총 ${totalHazards}건 · ${breakdown.hazardPenalty.toFixed(1)}점`}
+              ? t.panel.points(breakdown.hazardPenalty.toFixed(1))
+              : `${totalHazards} · ${t.panel.points(breakdown.hazardPenalty.toFixed(1))}`}
           </span>
         </div>
 
@@ -183,7 +185,7 @@ export function MetricBreakdown({
                         <span
                           className={`font-semibold ${RISK_TEXT_COLOR[metric.level]}`}
                         >
-                          {metric.level}
+                          {t.riskLevels[metric.level]}
                         </span>
                         {metric.avgGrade > 0 && (
                           <span className="tabular-nums text-[#6B7280]">
@@ -266,10 +268,10 @@ export function MetricBreakdown({
       <section className="border-t border-slate-100 pt-4">
         <div className="mb-3 flex items-center justify-between">
           <h3 className="text-xs font-bold text-[#111827]">
-            방범 시설 · 반경 {radiusLabel}
+            {t.panel.facilitySection(radiusLabel)}
           </h3>
           <span className="text-xs font-semibold tabular-nums text-[#059669]">
-            총 {totalFacilities}개 · +{breakdown.facilityBonus.toFixed(1)}점
+            {totalFacilities} · {t.panel.bonus(breakdown.facilityBonus.toFixed(1))}
           </span>
         </div>
 
@@ -281,7 +283,7 @@ export function MetricBreakdown({
               !hasStreetLightData &&
               item.count === 0 ? (
                 <p className="mt-1 text-[11px] font-medium text-[#6B7280]">
-                  데이터 미적재
+                  {t.panel.unloaded}
                 </p>
               ) : (
                 <>
@@ -313,7 +315,7 @@ export function MetricBreakdown({
           onClick={() => setShowFormula((v) => !v)}
           className="flex w-full items-center justify-between text-[11px] font-medium text-[#6B7280] hover:text-[#111827]"
         >
-          <span>점수 산출 방식 보기</span>
+          <span>{t.panel.formulaToggle}</span>
           {showFormula ? (
             <ChevronUp className="h-3.5 w-3.5" />
           ) : (

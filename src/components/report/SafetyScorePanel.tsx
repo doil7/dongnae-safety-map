@@ -11,10 +11,12 @@ import {
   Star,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useI18n } from "@/components/providers/LanguageProvider";
 import { BlindSpotBadge } from "@/components/report/BlindSpotBadge";
 import { MetricBreakdown } from "@/components/report/MetricBreakdown";
 import { RegionSafetyInfoCard } from "@/components/report/RegionSafetyInfoCard";
 import { ReportShareSlot } from "@/components/report/ReportShareSlot";
+import { buildLocalizedSummary } from "@/lib/i18n";
 import { calculateChildSafetyScore } from "@/lib/safety/childScoring";
 import { formatRadiusLabel } from "@/lib/safety/scoring";
 import type {
@@ -134,6 +136,7 @@ export function SafetyScorePanel({
   onToggleFavorite,
   onRetry,
 }: SafetyScorePanelProps) {
+  const { lang, t } = useI18n();
   type SheetSnap = "collapsed" | "half" | "full";
   const COLLAPSED_PEEK_PX = 96;
   const [snap, setSnap] = useState<SheetSnap>("collapsed");
@@ -270,7 +273,11 @@ export function SafetyScorePanel({
 
   const displayScore = childResult ? childResult.score : report.score;
   const displayGrade = childResult ? childResult.grade : report.grade;
-  const displaySummary = childResult ? childResult.summary : report.summary;
+  const displaySummary = childResult
+    ? lang === "ko"
+      ? childResult.summary
+      : buildLocalizedSummary({ ...report, score: displayScore, grade: displayGrade }, crimeType, lang)
+    : buildLocalizedSummary(report, crimeType, lang);
   const gradeStyle = GRADE_STYLE[displayGrade];
   const radiusLabel = formatRadiusLabel(radiusMeters);
 
@@ -308,7 +315,7 @@ export function SafetyScorePanel({
               <span
                 className={`shrink-0 text-xs font-bold tabular-nums ${gradeStyle.text}`}
               >
-                {displayScore}점 · {displayGrade}
+                {displayScore} · {t.grades[displayGrade]}
               </span>
             </div>
             <p className="mt-0.5 truncate text-[11px] text-[#6B7280]">
@@ -318,11 +325,11 @@ export function SafetyScorePanel({
           <span className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-semibold text-[#4B5563]">
             {snap === "full" ? (
               <>
-                접기 <ChevronDown className="h-3.5 w-3.5" />
+                {t.panel.collapse} <ChevronDown className="h-3.5 w-3.5" />
               </>
             ) : (
               <>
-                {snap === "half" ? "전체" : "상세"}{" "}
+                {snap === "half" ? t.panel.full : t.panel.detail}{" "}
                 <ChevronUp className="h-3.5 w-3.5" />
               </>
             )}
@@ -332,7 +339,7 @@ export function SafetyScorePanel({
 
       {/* 단일 흰색 스크롤 본문 (항상 마운트 유지, 접힘 시 터치 비활성) */}
       <div
-        className={`custom-scrollbar min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto overscroll-contain lg:pointer-events-auto lg:h-full ${
+        className={`custom-scrollbar min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)] lg:pointer-events-auto lg:h-full lg:pb-0 ${
           snap === "collapsed" ? "pointer-events-none" : ""
         }`}
       >
@@ -341,12 +348,10 @@ export function SafetyScorePanel({
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <p className="text-[11px] font-medium text-[#6B7280]">
-                {isChildMode
-                  ? `아이·학부모 안전 분석 · 반경 ${radiusLabel}`
-                  : `반경 ${radiusLabel} 안전 분석`}
+                {t.panel.radiusAnalysis(radiusLabel, isChildMode)}
               </p>
               <h2 className="mt-0.5 truncate text-lg font-bold tracking-tight text-[#111827]">
-                {report.locationName ?? "지도 선택 위치"}
+                {report.locationName ?? t.panel.defaultLocationName}
               </h2>
             </div>
 
@@ -354,51 +359,48 @@ export function SafetyScorePanel({
               {isLoading && (
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-400" />
               )}
-              {onToggleFavorite && (
+              {onToggleFavorite ? (
                 <button
                   type="button"
                   onClick={onToggleFavorite}
-                  title={isFavorite ? "관심 동네 삭제" : "관심 동네 즐겨찾기 추가 (최대 5개)"}
-                  className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
+                  title={isFavorite ? t.panel.saved : t.panel.save}
+                  className={`inline-flex min-h-[34px] items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
                     isFavorite
                       ? "border-amber-300 bg-amber-50 text-amber-800"
                       : "border-slate-200 bg-white text-[#4B5563] hover:bg-[#F9FAFB]"
                   }`}
                 >
                   <Star
-                    className={`h-3 w-3 ${
+                    className={`h-3.5 w-3.5 ${
                       isFavorite ? "fill-amber-500 text-amber-500" : ""
                     }`}
                   />
-                  <span>{isFavorite ? "저장됨" : "저장"}</span>
+                  <span>{isFavorite ? t.panel.saved : t.panel.save}</span>
                 </button>
-              )}
-              {onSaveDefaultLocation && onClearDefaultLocation && (
-                <button
-                  type="button"
-                  onClick={
-                    isDefaultSaved
-                      ? onClearDefaultLocation
-                      : onSaveDefaultLocation
-                  }
-                  title={
-                    isDefaultSaved
-                      ? "저장된 기본 위치 해제"
-                      : "이 위치를 기본으로 저장"
-                  }
-                  className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
-                    isDefaultSaved
-                      ? "border-[#111827] bg-[#111827] text-white"
-                      : "border-slate-200 bg-white text-[#4B5563] hover:bg-[#F9FAFB]"
-                  }`}
-                >
-                  {isDefaultSaved ? (
-                    <BookmarkCheck className="h-3 w-3" />
-                  ) : (
-                    <Bookmark className="h-3 w-3" />
-                  )}
-                  <span>{isDefaultSaved ? "기본됨" : "저장"}</span>
-                </button>
+              ) : (
+                onSaveDefaultLocation &&
+                onClearDefaultLocation && (
+                  <button
+                    type="button"
+                    onClick={
+                      isDefaultSaved
+                        ? onClearDefaultLocation
+                        : onSaveDefaultLocation
+                    }
+                    className={`inline-flex min-h-[34px] items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
+                      isDefaultSaved
+                        ? "border-[#111827] bg-[#111827] text-white"
+                        : "border-slate-200 bg-white text-[#4B5563] hover:bg-[#F9FAFB]"
+                    }`}
+                  >
+                    {isDefaultSaved ? (
+                      <BookmarkCheck className="h-3.5 w-3.5" />
+                    ) : (
+                      <Bookmark className="h-3.5 w-3.5" />
+                    )}
+                    <span>{isDefaultSaved ? t.panel.saved : t.panel.save}</span>
+                  </button>
+                )
               )}
             </div>
           </div>
@@ -415,7 +417,7 @@ export function SafetyScorePanel({
               className={`ml-1 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${gradeStyle.badge}`}
             >
               <span className={`h-1.5 w-1.5 rounded-full ${gradeStyle.dot}`} />
-              {displayGrade}
+              {t.grades[displayGrade]}
             </span>
           </div>
 
@@ -457,7 +459,7 @@ export function SafetyScorePanel({
         <div className="px-5 py-3.5">
           <div className="mb-2 flex items-center justify-between">
             <span className="text-xs font-semibold text-[#111827]">
-              분석 반경
+              {t.panel.radiusLabel}
             </span>
             <span className="text-xs font-semibold tabular-nums text-[#2563EB]">
               {radiusLabel}
@@ -584,7 +586,11 @@ export function SafetyScorePanel({
 
         {/* 4. 사각지대 요약 */}
         <div className="px-5 py-3.5">
-          <BlindSpotBadge blindSpot={report.blindSpot} />
+          <BlindSpotBadge
+            blindSpot={report.blindSpot}
+            report={report}
+            crimeType={crimeType}
+          />
         </div>
 
         {/* 5. 위험 요소 / 방범 시설 */}

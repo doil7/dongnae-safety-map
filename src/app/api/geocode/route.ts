@@ -111,17 +111,21 @@ async function searchKakaoLocal(
 /**
  * OpenStreetMap Nominatim 지오코딩 조회 (한국 지역 우선 폴백)
  */
-async function searchNominatim(query: string): Promise<GeocodeResult[]> {
+async function searchNominatim(
+  query: string,
+  lang: string = "ko"
+): Promise<GeocodeResult[]> {
+  const acceptLang =
+    lang === "zh" ? "zh-CN,zh;q=0.9,en;q=0.5" : lang === "en" || lang === "ja" ? lang : "ko";
   const params = new URLSearchParams({
     q: query,
-    format: "jsonv2",
+    format: "json",
     limit: "5",
     countrycodes: "kr",
-    "accept-language": "ko",
   });
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 4500);
+  const timeoutId = setTimeout(() => controller.abort(), 5000);
 
   try {
     const response = await fetch(
@@ -129,7 +133,8 @@ async function searchNominatim(query: string): Promise<GeocodeResult[]> {
       {
         signal: controller.signal,
         headers: {
-          "User-Agent": "SafeNeighborhoodMVP/0.1 (local-test)",
+          "User-Agent": "dongnae-safety-map/1.0",
+          "Accept-Language": acceptLang,
         },
         next: { revalidate: 3600 },
       }
@@ -169,10 +174,19 @@ async function searchNominatim(query: string): Promise<GeocodeResult[]> {
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const query = searchParams.get("q")?.trim();
+  const langParam = searchParams.get("lang")?.trim().toLowerCase() || "ko";
+  const lang =
+    langParam === "en" || langParam === "ja" || langParam === "zh"
+      ? langParam
+      : "ko";
 
   if (!query) {
     return NextResponse.json({ results: [] as GeocodeResult[], provider: "none" });
   }
+
+  const hasNonHangul = /[^\uAC00-\uD7A3\u1100-\u11FF\u3130-\u318F\s0-9.,-]/.test(
+    query
+  );
 
   const normalizedQuery = query.toLowerCase();
   const kakaoKey = process.env.KAKAO_REST_API_KEY?.trim();
@@ -201,9 +215,9 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  // 카카오 키가 없거나 검색 결과가 비어있을 때만 Nominatim 폴백
-  if (primaryMatches.length === 0) {
-    primaryMatches = await searchNominatim(query);
+  // 카카오 키가 없거나 검색 결과가 비어있을 때(특히 비한글 외국어 검색어) Nominatim 폴백
+  if (primaryMatches.length === 0 || (hasNonHangul && primaryMatches.length === 0)) {
+    primaryMatches = await searchNominatim(query, lang);
     if (primaryMatches.length > 0) {
       provider = "nominatim";
     }

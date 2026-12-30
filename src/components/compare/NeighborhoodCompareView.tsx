@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useI18n } from "@/components/providers/LanguageProvider";
 import { CompareMiniMapWrapper } from "@/components/compare/CompareMiniMapWrapper";
 import {
   CompareRadarChart,
@@ -368,6 +369,7 @@ export function NeighborhoodCompareView({
   onChangeLocationB,
   onViewOnMap,
 }: NeighborhoodCompareViewProps) {
+  const { lang, t } = useI18n();
   const [reportA, setReportA] = useState<SafetyScoreResponse | null>(null);
   const [reportB, setReportB] = useState<SafetyScoreResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -785,7 +787,7 @@ export function NeighborhoodCompareView({
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-1.5">
             <span className="text-xs font-semibold text-[#4B5563]">
-              분석 반경
+              {t.compare.radiusLabel}
             </span>
             <div className="flex flex-wrap gap-1">
               {RADIUS_PRESETS.map((r) => (
@@ -807,7 +809,7 @@ export function NeighborhoodCompareView({
 
           <div className="flex items-center gap-1.5">
             <span className="text-xs font-semibold text-[#4B5563]">
-              범죄 유형
+              {t.compare.crimeTypeLabel}
             </span>
             <div className="flex flex-wrap gap-1">
               {ORDERED_CRIME_SUBTYPES.map((sub) => (
@@ -821,7 +823,7 @@ export function NeighborhoodCompareView({
                       : "bg-[#F9FAFB] text-[#4B5563] hover:bg-slate-200"
                   }`}
                 >
-                  {CRIME_SUBTYPE_WMS_CONFIG[sub].label}
+                  {t.crimeTypes[sub]}
                 </button>
               ))}
             </div>
@@ -859,7 +861,7 @@ export function NeighborhoodCompareView({
             ) : (
               <ImageIcon className="h-3.5 w-3.5" />
             )}
-            <span>비교 카드 PNG 저장</span>
+            <span>{t.compare.saveCard}</span>
           </button>
         </div>
       </section>
@@ -1392,21 +1394,20 @@ export function NeighborhoodCompareView({
             >
               <div>
                 <h3 className="break-keep text-sm font-bold text-slate-900">
-                  4대 범죄 유형 (폭력 · 절도 · 성폭력 · 강도) 한눈에 비교
+                  {t.compare.fourCrimeTitle}
                 </h3>
                 <p className="break-keep text-[11px] text-slate-500">
-                  도착한 항목부터 즉시 표시되며, 지연·실패한 항목만 따로
-                  재시도할 수 있습니다.
+                  {t.compare.fourCrimeDesc}
                 </p>
               </div>
               <span className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700">
                 {fourCrimeOpen ? (
                   <>
-                    접기 <ChevronUp className="h-4 w-4" />
+                    {t.compare.fourCrimeClose} <ChevronUp className="h-4 w-4" />
                   </>
                 ) : (
                   <>
-                    4대 범죄 유형 비교 불러오기 <ChevronDown className="h-4 w-4" />
+                    {t.compare.fourCrimeLoad} <ChevronDown className="h-4 w-4" />
                   </>
                 )}
               </span>
