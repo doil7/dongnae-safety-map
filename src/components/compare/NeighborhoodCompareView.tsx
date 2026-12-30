@@ -23,6 +23,8 @@ import {
   type RadarAxis,
 } from "@/components/compare/CompareRadarChart";
 import type { FavoritePlace } from "@/lib/favorites";
+import { buildLocalizedSummary } from "@/lib/i18n";
+import { EXTRA_DICT } from "@/lib/i18nExtra";
 import { josaIGa, splitMyLocationPrefix } from "@/lib/korean";
 import { formatRadiusLabel } from "@/lib/safety/scoring";
 import {
@@ -164,6 +166,7 @@ function LocationPickerCard({
   onPick: (loc: CompareLocation) => void;
 }) {
   const { lang, t } = useI18n();
+  const tx = EXTRA_DICT[lang].compare;
   const [query, setQuery] = useState(
     value?.name ? splitMyLocationPrefix(value.name).displayName : ""
   );
@@ -377,6 +380,7 @@ export function NeighborhoodCompareView({
   onViewOnMap,
 }: NeighborhoodCompareViewProps) {
   const { lang, t } = useI18n();
+  const tx = EXTRA_DICT[lang].compare;
   const [reportA, setReportA] = useState<SafetyScoreResponse | null>(null);
   const [reportB, setReportB] = useState<SafetyScoreResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -944,7 +948,7 @@ export function NeighborhoodCompareView({
       {isLoading && (
         <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-10 text-sm font-medium text-slate-600">
           <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
-          두 동네의 안전 데이터를 병렬 분석 중입니다...
+          {tx.analyzing}
         </div>
       )}
 
@@ -960,28 +964,16 @@ export function NeighborhoodCompareView({
           <div className="flex items-center justify-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50 px-4 py-2.5 text-center text-sm font-medium text-[#111827]">
             <Trophy className="h-4 w-4 shrink-0 text-[#6B7280]" />
             {scoreDiff === 0 ? (
-              <span>
-                두 동네의 안전 점수가{" "}
-                <strong className="font-bold tabular-nums">
-                  {reportA.score}점
-                </strong>
-                으로 동일합니다.
-              </span>
-            ) : scoreDiff > 0 ? (
-              <span>
-                {josaIGa(nameA)} {nameB}보다 총점{" "}
-                <strong className="font-bold tabular-nums text-[#2563EB]">
-                  +{scoreDiff}점
-                </strong>{" "}
-                높습니다.
-              </span>
+              <span>{tx.tieBanner(reportA.score)}</span>
             ) : (
               <span>
-                {josaIGa(nameB)} {nameA}보다 총점{" "}
-                <strong className="font-bold tabular-nums text-[#2563EB]">
-                  +{Math.abs(scoreDiff)}점
-                </strong>{" "}
-                높습니다.
+                {lang === "ko"
+                  ? scoreDiff > 0
+                    ? `${josaIGa(nameA)} ${nameB}보다 총점 +${scoreDiff}점 높습니다.`
+                    : `${josaIGa(nameB)} ${nameA}보다 총점 +${Math.abs(scoreDiff)}점 높습니다.`
+                  : scoreDiff > 0
+                    ? tx.winBanner(nameA, nameB, scoreDiff)
+                    : tx.winBanner(nameB, nameA, Math.abs(scoreDiff))}
               </span>
             )}
           </div>
@@ -1023,7 +1015,7 @@ export function NeighborhoodCompareView({
                             : "bg-blue-50 text-blue-700"
                         }`}
                       >
-                        총점 +{Math.abs(scoreDiff)}점 우세
+                        {tx.leadBadge(Math.abs(scoreDiff))}
                       </span>
                     )}
                   </div>
@@ -1042,7 +1034,7 @@ export function NeighborhoodCompareView({
                         <span
                           className={`h-1.5 w-1.5 rounded-full ${gStyle.dot}`}
                         />
-                        {report.grade}
+                        {t.grades[report.grade]}
                       </span>
                     </div>
 
@@ -1062,7 +1054,7 @@ export function NeighborhoodCompareView({
                     </div>
 
                     <p className="break-keep text-[13px] leading-relaxed text-slate-600 sm:min-h-[2.5rem]">
-                      {report.summary}
+                      {buildLocalizedSummary(report, crimeType, lang)}
                     </p>
 
                     <div className="flex flex-wrap gap-1.5 pt-0.5">
@@ -1096,11 +1088,10 @@ export function NeighborhoodCompareView({
           <div className="grid grid-cols-1 divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200/80 bg-white lg:grid-cols-[1.05fr_1fr] lg:divide-x lg:divide-y-0">
             <div className="p-4 sm:p-5">
               <h3 className="mb-1 text-sm font-bold text-[#111827]">
-                5축 안전 밸런스 비교
+                {tx.radarTitle}
               </h3>
               <p className="mb-2 text-[11px] text-[#6B7280]">
-                범죄·침수 안전도와 CCTV·비상벨 밀도, 커버리지를 0~100 스케일로
-                정규화했습니다.
+                {tx.radarDesc}
               </p>
               <CompareRadarChart
                 nameA={nameA}
@@ -1111,15 +1102,15 @@ export function NeighborhoodCompareView({
 
             <div className="flex flex-col p-4 sm:p-5">
               <h3 className="mb-1 text-sm font-bold text-[#111827]">
-                핵심 격차 TOP 3
+                {tx.topGapsTitle}
               </h3>
               <p className="mb-3 text-[11px] text-[#6B7280]">
-                두 동네 사이에서 상대적으로 차이가 가장 크게 벌어지는 지표입니다.
+                {tx.topGapsDesc}
               </p>
               <div className="flex flex-1 flex-col justify-center divide-y divide-slate-100">
                 {topGaps.length === 0 ? (
                   <p className="py-4 text-xs text-[#6B7280]">
-                    주요 지표가 전반적으로 비슷합니다.
+                    {tx.topGapsEmpty}
                   </p>
                 ) : (
                   topGaps.map((gap, idx) => (
@@ -1436,7 +1427,7 @@ export function NeighborhoodCompareView({
                         className="rounded-xl border border-slate-200 bg-slate-50/60 p-3"
                       >
                         <p className="mb-2 text-xs font-bold text-slate-800">
-                          {item.label}
+                          {t.crimeTypes[item.type]}
                         </p>
                         <div className="space-y-2 text-[11px]">
                           <div>
@@ -1447,7 +1438,7 @@ export function NeighborhoodCompareView({
                               {item.aStatus === "loading" ? (
                                 <span className="inline-flex items-center gap-1 text-slate-400">
                                   <Loader2 className="h-3 w-3 animate-spin" />
-                                  분석 중
+                                  {tx.analyzingSlot}
                                 </span>
                               ) : item.aStatus === "error" ? (
                                 <button
@@ -1457,7 +1448,7 @@ export function NeighborhoodCompareView({
                                   }
                                   className="font-semibold text-rose-600 underline"
                                 >
-                                  실패 · 재시도
+                                  {t.compare.retryShort}
                                 </button>
                               ) : (
                                 <span className="tabular-nums text-slate-700">
@@ -1486,7 +1477,7 @@ export function NeighborhoodCompareView({
                               {item.bStatus === "loading" ? (
                                 <span className="inline-flex items-center gap-1 text-slate-400">
                                   <Loader2 className="h-3 w-3 animate-spin" />
-                                  분석 중
+                                  {tx.analyzingSlot}
                                 </span>
                               ) : item.bStatus === "error" ? (
                                 <button
@@ -1496,7 +1487,7 @@ export function NeighborhoodCompareView({
                                   }
                                   className="font-semibold text-rose-600 underline"
                                 >
-                                  실패 · 재시도
+                                  {t.compare.retryShort}
                                 </button>
                               ) : (
                                 <span className="tabular-nums text-slate-700">
@@ -1540,7 +1531,7 @@ export function NeighborhoodCompareView({
           >
             <div className="mb-3 flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-900">
-                동네 비교 카드 미리보기
+                {tx.previewTitle}
               </h3>
               <button
                 type="button"
@@ -1563,7 +1554,7 @@ export function NeighborhoodCompareView({
               className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2.5 text-xs font-semibold text-white hover:bg-slate-700"
             >
               <Download className="h-4 w-4" />
-              <span>PNG 다운로드</span>
+              <span>{tx.downloadPng}</span>
             </button>
           </div>
         </div>

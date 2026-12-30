@@ -17,6 +17,7 @@ import { MetricBreakdown } from "@/components/report/MetricBreakdown";
 import { RegionSafetyInfoCard } from "@/components/report/RegionSafetyInfoCard";
 import { ReportShareSlot } from "@/components/report/ReportShareSlot";
 import { buildLocalizedSummary } from "@/lib/i18n";
+import { EXTRA_DICT } from "@/lib/i18nExtra";
 import { calculateChildSafetyScore } from "@/lib/safety/childScoring";
 import { formatRadiusLabel } from "@/lib/safety/scoring";
 import type {
@@ -137,6 +138,7 @@ export function SafetyScorePanel({
   onRetry,
 }: SafetyScorePanelProps) {
   const { lang, t } = useI18n();
+  const txChild = EXTRA_DICT[lang].child;
   type SheetSnap = "collapsed" | "half" | "full";
   const COLLAPSED_PEEK_PX = 96;
   const [snap, setSnap] = useState<SheetSnap>("collapsed");
@@ -227,7 +229,7 @@ export function SafetyScorePanel({
       <aside className="flex h-full flex-col items-center justify-center border-t border-slate-200 bg-white p-6 text-center lg:border-t-0 lg:border-l">
         <AlertCircle className="h-7 w-7 text-[#DC2626]" />
         <h2 className="mt-2 text-sm font-bold text-[#111827]">
-          안전 분석을 불러오지 못했습니다
+          {t.panel.loadErrorTitle}
         </h2>
         <p className="mt-1 text-xs text-[#6B7280]">{error}</p>
         <button
@@ -236,7 +238,7 @@ export function SafetyScorePanel({
           className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[#111827] px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
         >
           <RefreshCw className="h-3.5 w-3.5" />
-          다시 시도
+          {t.panel.retry}
         </button>
       </aside>
     );
@@ -247,7 +249,7 @@ export function SafetyScorePanel({
       <aside className="flex h-full flex-col items-center justify-center border-t border-slate-200 bg-white p-6 text-center lg:border-t-0 lg:border-l">
         <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
         <p className="mt-2 text-xs font-medium text-[#6B7280]">
-          반경 {formatRadiusLabel(radiusMeters)} 분석 중...
+          {t.panel.analyzing(formatRadiusLabel(radiusMeters))}
         </p>
       </aside>
     );
@@ -310,7 +312,7 @@ export function SafetyScorePanel({
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <span className="truncate text-sm font-bold text-[#111827]">
-                {report.locationName ?? "지도 선택 위치"}
+                {report.locationName ?? t.panel.defaultLocationName}
               </span>
               <span
                 className={`shrink-0 text-xs font-bold tabular-nums ${gradeStyle.text}`}
@@ -427,7 +429,7 @@ export function SafetyScorePanel({
             aria-valuenow={displayScore}
             aria-valuemin={0}
             aria-valuemax={100}
-            aria-label={`안전 점수 ${displayScore}점`}
+            aria-label={`${displayScore} / 100`}
           >
             <div
               className={`h-full rounded-full transition-all duration-300 ${gradeStyle.barFill}`}
@@ -502,62 +504,66 @@ export function SafetyScorePanel({
           <div className="space-y-3 px-5 py-4">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-bold text-[#111827]">
-                어린이 안전 지표
+                {txChild.title}
               </h3>
               <span className="text-[11px] font-medium tabular-nums text-[#6B7280]">
-                가점 +{childResult.facilityBonus} · 감점{" "}
-                {childResult.totalPenalty}
+                {txChild.bonusPenalty(
+                  childResult.facilityBonus,
+                  childResult.totalPenalty
+                )}
               </span>
             </div>
 
             <div className="grid grid-cols-2 gap-x-4 gap-y-3 text-xs">
               <div>
                 <p className="text-[#6B7280]">
-                  보행어린이 다발
-                  {childAccidentStatus?.pedestrianYear
-                    ? ` (${childAccidentStatus.pedestrianYear}년)`
-                    : ""}
+                  {txChild.pedestrian(
+                    childAccidentStatus?.pedestrianYear ?? null
+                  )}
                 </p>
                 <p className="mt-0.5 text-lg font-bold tabular-nums text-[#111827]">
-                  {pedZones.length}곳
+                  {txChild.placesUnit(pedZones.length)}
                 </p>
               </div>
               <div>
                 <p className="text-[#6B7280]">
-                  스쿨존 사고다발
-                  {childAccidentStatus?.schoolzoneYear
-                    ? ` (${childAccidentStatus.schoolzoneYear}년)`
-                    : ""}
+                  {txChild.schoolzone(
+                    childAccidentStatus?.schoolzoneYear ?? null
+                  )}
                 </p>
                 <p className="mt-0.5 text-lg font-bold tabular-nums text-[#111827]">
-                  {szZones.length}곳
+                  {txChild.placesUnit(szZones.length)}
                 </p>
               </div>
               <div>
-                <p className="text-[#6B7280]">아동안전지킴이집</p>
+                <p className="text-[#6B7280]">{txChild.shelters}</p>
                 <p className="mt-0.5 text-sm font-bold text-[#111827]">
-                  {shelterAvailable ? `${childShelters.length}곳` : "미연동"}
+                  {shelterAvailable
+                    ? txChild.placesUnit(childShelters.length)
+                    : txChild.unlinked}
                 </p>
                 {!shelterAvailable && (
                   <p className="text-[10px] text-[#6B7280]">
-                    {shelterReason ?? "SAFE182 키 미설정"}
+                    {shelterReason ?? txChild.keyMissing}
                   </p>
                 )}
               </div>
               <div>
-                <p className="text-[#6B7280]">어린이보호구역 (참고)</p>
+                <p className="text-[#6B7280]">{txChild.schoolZonesRef}</p>
                 <p className="mt-0.5 text-sm font-bold text-[#111827]">
-                  {schoolZoneAvailable ? `${schoolZones.length}곳` : "미적재"}
+                  {schoolZoneAvailable
+                    ? txChild.placesUnit(schoolZones.length)
+                    : txChild.unloaded}
                 </p>
               </div>
             </div>
 
             <p className="text-[10px] tabular-nums text-[#6B7280]">
-              어린이범죄 {childResult.kidCrimePenalty.toFixed(1)}점 · 일반범죄
-              보조(38%) {childResult.generalCrimePenalty.toFixed(1)}점
-              {childResult.pedestrianPenalty + childResult.schoolzonePenalty < 0
-                ? ` · 사고다발 ${(childResult.pedestrianPenalty + childResult.schoolzonePenalty).toFixed(1)}점`
-                : ""}
+              {txChild.breakdownLine(
+                childResult.kidCrimePenalty.toFixed(1),
+                childResult.generalCrimePenalty.toFixed(1),
+                childResult.pedestrianPenalty + childResult.schoolzonePenalty
+              )}
             </p>
 
             {childAccidents.length > 0 && (
@@ -573,7 +579,7 @@ export function SafetyScorePanel({
                         {z.name}
                       </span>
                       <span className="ml-2 shrink-0 font-semibold tabular-nums text-[#DC2626]">
-                        {z.occrrncCnt}건
+                        {txChild.casesUnit(z.occrrncCnt)}
                       </span>
                     </button>
                   </li>

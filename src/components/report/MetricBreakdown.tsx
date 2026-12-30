@@ -3,6 +3,7 @@
 import { ChevronDown, ChevronUp, HelpCircle } from "lucide-react";
 import { useState } from "react";
 import { useI18n } from "@/components/providers/LanguageProvider";
+import { EXTRA_DICT } from "@/lib/i18nExtra";
 import { formatRadiusLabel } from "@/lib/safety/scoring";
 import { CRIME_SUBTYPE_WMS_CONFIG } from "@/lib/safety/wmsConfig";
 import type {
@@ -53,7 +54,8 @@ export function MetricBreakdown({
   crimeType = "all",
   hasStreetLightData = true,
 }: MetricBreakdownProps) {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
+  const tx = EXTRA_DICT[lang].metric;
   const [openTooltip, setOpenTooltip] = useState<"crime" | "flood" | null>(
     null
   );
@@ -93,7 +95,7 @@ export function MetricBreakdown({
       count: counts.cctv,
       bonus: breakdown.cctvBonus,
       barPct: Math.min(100, (breakdown.cctvBonus / 14) * 100),
-      tip: "전국 격자 밀도 P99(242개/km²) 기준 최대 +14점",
+      tip: tx.cctvTip,
     },
     {
       key: "emergencyBell" as const,
@@ -101,7 +103,7 @@ export function MetricBreakdown({
       count: counts.emergencyBell,
       bonus: breakdown.emergencyBellBonus,
       barPct: Math.min(100, (breakdown.emergencyBellBonus / 8) * 100),
-      tip: "전국 격자 밀도 P99(141개/km²) 기준 최대 +8점",
+      tip: tx.bellTip,
     },
     {
       key: "streetLight" as const,
@@ -109,7 +111,7 @@ export function MetricBreakdown({
       count: counts.streetLight,
       bonus: breakdown.streetLightBonus,
       barPct: Math.min(100, (breakdown.streetLightBonus / 8) * 100),
-      tip: "도로 폭 12m 미만 골목길 기준(대로변 가로등 미포함 · 원본 좌표 미제공 구간 제외)",
+      tip: tx.lightTip,
     },
   ];
 
@@ -146,7 +148,7 @@ export function MetricBreakdown({
                   </span>
                   <button
                     type="button"
-                    aria-label={`${title} 설명`}
+                    aria-label={title}
                     onClick={(e) => {
                       e.stopPropagation();
                       setOpenTooltip((p) => (p === key ? null : key));
@@ -160,7 +162,7 @@ export function MetricBreakdown({
                 {metric ? (
                   metric.error ? (
                     <p className="mt-1 text-[11px] text-[#DC2626]">
-                      호출 실패: {metric.error}
+                      {metric.error}
                     </p>
                   ) : (
                     <>
@@ -199,12 +201,9 @@ export function MetricBreakdown({
                   <div className="mt-1 flex items-baseline justify-between">
                     <span className="text-xl font-bold tabular-nums text-[#111827]">
                       {count}
-                      <span className="ml-0.5 text-xs font-medium text-[#6B7280]">
-                        건
-                      </span>
                     </span>
                     <span className="text-[11px] tabular-nums text-[#6B7280]">
-                      {impact.toFixed(1)}점
+                      {t.panel.points(impact.toFixed(1))}
                     </span>
                   </div>
                 )}
@@ -219,41 +218,41 @@ export function MetricBreakdown({
                     {key === "crime" ? (
                       <div className="space-y-2">
                         <p>
-                          <strong className="text-[#111827]">산출 근거:</strong>{" "}
-                          반경 {radiusLabel} 내 범죄주의구간({crimeLabel}) 면적{" "}
-                          <strong className="tabular-nums text-[#111827]">
-                            {metric ? `${metric.areaPercent.toFixed(1)}%` : "-"}
-                          </strong>
-                          , 평균 {metric?.avgGrade ?? 0}등급 기준으로{" "}
-                          <strong className="tabular-nums text-[#DC2626]">
-                            {metric
-                              ? `${metric.penalty.toFixed(1)}점`
-                              : `${impact.toFixed(1)}점`}
+                          <strong className="text-[#111827]">
+                            {tx.crimeTipBasis}
                           </strong>{" "}
-                          감점했습니다.
+                          {tx.crimeTipBody(
+                            radiusLabel,
+                            crimeLabel,
+                            metric ? `${metric.areaPercent.toFixed(1)}%` : "-",
+                            metric?.avgGrade ?? 0,
+                            t.panel.points(
+                              metric
+                                ? metric.penalty.toFixed(1)
+                                : impact.toFixed(1)
+                            )
+                          )}
                         </p>
                         <div className="border-t border-slate-100 pt-2">
                           <div className="h-1.5 w-full rounded-full bg-gradient-to-r from-[#3b82f6] via-[#facc15] via-[#f97316] to-[#bd0026]" />
                           <p className="mt-1 text-[10px] text-[#6B7280]">
-                            경찰청 최근 1년 도로 단위 밀도 분석 (1~10등급, 높을수록
-                            주의 · 개별 사건 주소 아님)
+                            {tx.crimeTipSource}
                           </p>
                         </div>
                       </div>
                     ) : (
                       <p>
-                        <strong className="text-[#111827]">침수흔적:</strong>{" "}
-                        과거 침수 이력 구역의 반경 내 면적 비율(
-                        <strong className="tabular-nums text-[#111827]">
-                          {metric ? `${metric.areaPercent.toFixed(1)}%` : "-"}
-                        </strong>
-                        ) 및 등급 기준{" "}
-                        <strong className="tabular-nums text-[#DC2626]">
-                          {metric
-                            ? `${metric.penalty.toFixed(1)}점`
-                            : `${impact.toFixed(1)}점`}
+                        <strong className="text-[#111827]">
+                          {tx.floodTipTitle}
                         </strong>{" "}
-                        감점 (최대 -20점)
+                        {tx.floodTipBody(
+                          metric ? `${metric.areaPercent.toFixed(1)}%` : "-",
+                          t.panel.points(
+                            metric
+                              ? metric.penalty.toFixed(1)
+                              : impact.toFixed(1)
+                          )
+                        )}
                       </p>
                     )}
                   </div>
@@ -324,16 +323,11 @@ export function MetricBreakdown({
         </button>
         {showFormula && (
           <p className="mt-2 text-[11px] leading-relaxed tabular-nums text-[#6B7280]">
-            기준점 <strong className="text-[#111827]">{breakdown.baseScore}점</strong>{" "}
-            + 방범 밀도 가점{" "}
-            <strong className="text-[#059669]">
-              +{breakdown.facilityBonus.toFixed(1)}점
-            </strong>{" "}
-            + 위험 감점{" "}
-            <strong className="text-[#DC2626]">
-              {breakdown.hazardPenalty.toFixed(1)}점
-            </strong>{" "}
-            (0~100점 보정 · 전국 P99 밀도 기준)
+            {tx.formulaBody(
+              breakdown.baseScore,
+              breakdown.facilityBonus.toFixed(1),
+              breakdown.hazardPenalty.toFixed(1)
+            )}
           </p>
         )}
       </section>

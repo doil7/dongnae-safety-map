@@ -16,6 +16,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "@/components/providers/LanguageProvider";
 import { RouteMapWrapper } from "@/components/route/RouteMapWrapper";
+import { EXTRA_DICT } from "@/lib/i18nExtra";
 import type {
   AnalyzedRoute,
   GeocodeResult,
@@ -291,7 +292,8 @@ export function NightRouteView({
   initialDestination,
   onSyncRouteUrl,
 }: NightRouteViewProps) {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
+  const tx = EXTRA_DICT[lang].route;
   const [origin, setOrigin] = useState<RoutePoint | null>(initialOrigin);
   const [destination, setDestination] = useState<RoutePoint | null>(
     initialDestination
@@ -565,7 +567,7 @@ export function NightRouteView({
         {/* 지도 상단 클릭 안내 배지 */}
         {pickMode && (
           <div className="pointer-events-none absolute top-3 left-1/2 z-[400] -translate-x-1/2 rounded-full bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-white shadow-lg">
-            지도를 클릭해 {pickMode === "origin" ? "출발지" : "도착지"}를 지정하세요
+            {pickMode === "origin" ? tx.pickHintOrigin : tx.pickHintDest}
           </div>
         )}
 
@@ -580,7 +582,7 @@ export function NightRouteView({
                 : "border-slate-200 bg-white/95 text-slate-500"
             }`}
           >
-            범죄주의 {showCrimeWms ? "ON" : "OFF"}
+            {tx.wmsCrime(showCrimeWms)}
           </button>
           <button
             type="button"
@@ -591,7 +593,7 @@ export function NightRouteView({
                 : "border-slate-200 bg-white/95 text-slate-500"
             }`}
           >
-            여성밤길 {showWomenWms ? "ON" : "OFF"}
+            {tx.wmsWomen(showWomenWms)}
           </button>
           <button
             type="button"
@@ -602,7 +604,7 @@ export function NightRouteView({
                 : "border-slate-200 bg-white/95 text-slate-500"
             }`}
           >
-            주변 시설 {showFacilities ? "ON" : "OFF"}
+            {tx.wmsFacilities(showFacilities)}
           </button>
         </div>
       </section>
@@ -665,7 +667,7 @@ export function NightRouteView({
               onClick={() => setShowGuide((v) => !v)}
               className="flex w-full items-center justify-between text-[11px] font-bold text-slate-700"
             >
-              <span>일반 길찾기와의 차이 · 선 색상 범례</span>
+              <span>{tx.guideToggle}</span>
               {showGuide ? (
                 <ChevronUp className="h-3.5 w-3.5" />
               ) : (
@@ -675,29 +677,21 @@ export function NightRouteView({
             <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[10px] font-semibold">
               <span className="inline-flex items-center gap-1 text-emerald-700">
                 <span className="h-1.5 w-4 rounded-full bg-emerald-500" />
-                안전·밝음
+                {tx.legendSafe}
               </span>
               <span className="inline-flex items-center gap-1 text-amber-700">
                 <span className="h-1.5 w-4 rounded-full bg-amber-500" />
-                주의·보통
+                {tx.legendCaution}
               </span>
               <span className="inline-flex items-center gap-1 text-red-700">
                 <span className="h-1.5 w-4 rounded-full bg-red-500" />
-                야간 사각지대
+                {tx.legendDanger}
               </span>
             </div>
             {showGuide && (
               <div className="mt-2 space-y-1 border-t border-slate-200 pt-2 text-[10px] leading-relaxed text-slate-600">
-                <p>
-                  일반 길찾기는 최단 거리·시간만 안내하지만,{" "}
-                  <strong>야간 안전 경로</strong>는 도보 후보를 약 45m 구간으로
-                  나누어 ① 밤길 범죄주의·여성밤길 위험도 ② 골목길 보안등(조도)
-                  ③ CCTV·안전비상벨 커버리지를 합산해 어둡고 위험한 사각지대를
-                  덜 지나는 길을 우선 추천합니다.
-                </p>
-                <p className="text-slate-400">
-                  ※ 보안등은 도로 폭 12m 미만 골목길 기준(대로변 가로등 미포함)
-                </p>
+                <p>{tx.guideBody}</p>
+                <p className="text-slate-400">{tx.guideNote}</p>
               </div>
             )}
           </div>
@@ -751,7 +745,7 @@ export function NightRouteView({
               <button
                 type="button"
                 onClick={handleSwap}
-                aria-label="출발·도착 바꾸기"
+                aria-label={tx.swapAria}
                 className="shrink-0 rounded-lg p-1.5 text-[#6B7280] hover:bg-slate-100 hover:text-[#111827]"
               >
                 <ArrowUpDown className="h-4 w-4" />
@@ -765,7 +759,7 @@ export function NightRouteView({
                 className="inline-flex items-center gap-1 hover:text-[#111827]"
               >
                 <LocateFixed className="h-3 w-3" />
-                내 위치 출발
+                {tx.myLocStart}
               </button>
               <button
                 type="button"
@@ -778,7 +772,7 @@ export function NightRouteView({
                     : "hover:text-[#111827]"
                 }
               >
-                지도에서 출발
+                {tx.pickOrigin}
               </button>
               <button
                 type="button"
@@ -793,15 +787,14 @@ export function NightRouteView({
                     : "hover:text-[#111827]"
                 }
               >
-                지도에서 도착
+                {tx.pickDest}
               </button>
             </div>
           </div>
 
           {isLongDetour && (
             <p className="rounded-lg bg-[#F9FAFB] px-2.5 py-1.5 text-[11px] text-[#D97706]">
-              철도·역사 단절 등으로 실제보다 돌아갈 수 있습니다 — 출구를 지도에서
-              직접 찍어 보세요.
+              {tx.detourWarn}
             </p>
           )}
 
@@ -814,7 +807,7 @@ export function NightRouteView({
           {isLoading && (
             <div className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 py-6 text-xs font-medium text-slate-600">
               <Loader2 className="h-4 w-4 animate-spin" />
-              보행 후보 경로와 방범 커버리지를 분석 중입니다...
+              {tx.loading}
             </div>
           )}
 
@@ -825,11 +818,11 @@ export function NightRouteView({
                 <div className="flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-semibold text-emerald-800">
                   <ShieldCheck className="h-4 w-4 shrink-0" />
                   <span>
-                    최단 경로보다 +{routeData.comparison.extraMinutes}분 더
-                    걸리지만 안전 점수 +{routeData.comparison.scoreDiff}점
-                    {routeData.comparison.darkSpotReduction > 0
-                      ? ` · 사각지대 ${routeData.comparison.darkSpotReduction}구간 감소`
-                      : ""}
+                    {tx.compareBanner(
+                      routeData.comparison.extraMinutes,
+                      routeData.comparison.scoreDiff,
+                      routeData.comparison.darkSpotReduction
+                    )}
                   </span>
                 </div>
               )}
@@ -837,6 +830,12 @@ export function NightRouteView({
               {routeData.routes.map((route) => {
                 const isSelected = route.id === selectedRoute?.id;
                 const isRec = route.label === "recommended";
+                const routeLabelText =
+                  route.label === "recommended"
+                    ? tx.recommended
+                    : route.label === "shortest"
+                      ? tx.shortest
+                      : tx.alternative;
                 return (
                   <button
                     key={route.id}
@@ -854,24 +853,24 @@ export function NightRouteView({
                           isRec ? "text-[#059669]" : "text-[#4B5563]"
                         }`}
                       >
-                        {route.labelText}
+                        {routeLabelText}
                       </span>
                       <span className="text-xs font-bold tabular-nums text-[#111827]">
-                        안전 {route.score}점 ({route.grade})
+                        {tx.scoreBadge(route.score, t.grades[route.grade])}
                       </span>
                     </div>
 
                     <div className="mt-1 flex items-baseline justify-between gap-2 tabular-nums">
                       <div className="flex items-baseline gap-1.5">
                         <span className="text-xl font-bold text-[#111827]">
-                          {route.durationMinutes}분
+                          {tx.minUnit(route.durationMinutes)}
                         </span>
                         <span className="text-xs text-[#6B7280]">
                           {route.distanceMeters.toLocaleString()}m
                         </span>
                       </div>
                       <span className="text-[11px] font-medium text-[#DC2626]">
-                        사각지대 {route.darkSpotCount}구간
+                        {tx.darkSpots(route.darkSpotCount)}
                       </span>
                     </div>
 
@@ -886,8 +885,11 @@ export function NightRouteView({
                     </div>
 
                     <p className="mt-1.5 text-[11px] tabular-nums text-[#6B7280]">
-                      보안등 {route.lightCoverage}% · CCTV {route.cctvCoverage}%
-                      · 비상벨 {route.bellCoverage}%
+                      {tx.coverageLine(
+                        route.lightCoverage,
+                        route.cctvCoverage,
+                        route.bellCoverage
+                      )}
                     </p>
                   </button>
                 );
@@ -901,12 +903,12 @@ export function NightRouteView({
                 {copiedLink ? (
                   <>
                     <Check className="h-3.5 w-3.5 text-emerald-600" />
-                    <span className="text-emerald-700">경로 링크 복사됨</span>
+                    <span className="text-emerald-700">{tx.copiedLink}</span>
                   </>
                 ) : (
                   <>
                     <Link2 className="h-3.5 w-3.5" />
-                    <span>경로 링크 복사</span>
+                    <span>{tx.copyLink}</span>
                   </>
                 )}
               </button>
@@ -915,14 +917,12 @@ export function NightRouteView({
 
           {!isLoading && !routeData && !error && (
             <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/60 p-5 text-center text-xs text-slate-500">
-              상단 프리셋을 누르거나 출발지·도착지를 입력해 야간 안전 경로를
-              비교해 보세요.
+              {tx.emptyHint}
             </div>
           )}
 
           <p className="mt-auto pt-2 text-[10px] leading-relaxed text-slate-400">
-            공공 방범·범죄주의 데이터 기반 참고용 경로이며 실제 통행 시 현장
-            조도와 보행 환경을 확인하세요.
+            {tx.footerNote}
           </p>
         </div>
       </aside>
