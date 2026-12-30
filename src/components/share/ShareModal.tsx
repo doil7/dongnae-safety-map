@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useI18n } from "@/components/providers/LanguageProvider";
 import type { Lang } from "@/lib/i18n";
 
@@ -117,8 +118,10 @@ export function ShareModal({
   const [copiedAll, setCopiedAll] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [canNativeShare, setCanNativeShare] = useState(false);
+  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
+    setMounted(true);
     setCanNativeShare(
       typeof navigator !== "undefined" && typeof navigator.share === "function"
     );
@@ -133,7 +136,7 @@ export function ShareModal({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
+  if (!isOpen || !mounted) return null;
 
   const fullText = `${title}\n${summary}`;
   const fullWithUrl = `${fullText}\n${url}`;
@@ -201,15 +204,20 @@ export function ShareModal({
   const xUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(fullText)}&url=${encodeURIComponent(url)}`;
   const threadsUrl = `https://www.threads.net/intent/post?text=${encodeURIComponent(fullWithUrl)}`;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-[2000] flex items-end justify-center bg-black/50 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:items-center sm:p-4"
+      className="fixed inset-0 z-[2000] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       onClick={onClose}
+      onTouchStart={(e) => e.stopPropagation()}
+      onTouchMove={(e) => e.stopPropagation()}
+      onTouchEnd={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
+      onWheel={(e) => e.stopPropagation()}
     >
       <div
-        className="w-full max-w-md space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl"
+        className="max-h-[85dvh] w-full touch-auto space-y-4 overflow-y-auto overscroll-contain rounded-t-2xl border border-slate-200 bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl sm:max-w-md sm:rounded-2xl sm:pb-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-2">
@@ -359,6 +367,7 @@ export function ShareModal({
           </p>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

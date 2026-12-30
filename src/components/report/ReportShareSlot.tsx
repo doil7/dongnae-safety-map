@@ -1,7 +1,8 @@
 "use client";
 
 import { Check, Copy, Download, Loader2, Share2, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useI18n } from "@/components/providers/LanguageProvider";
 import { ShareModal } from "@/components/share/ShareModal";
 import { buildLocalizedSummary } from "@/lib/i18n";
@@ -32,6 +33,11 @@ export function ReportShareSlot({
   const [imageCopyHint, setImageCopyHint] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const handleCopySummary = async () => {
     const title = report.locationName ?? "선택한 지역";
@@ -166,71 +172,81 @@ export function ReportShareSlot({
         </button>
       </div>
 
-      {previewUrl && (
-        <div
-          className="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[2px]"
-          onClick={() => setPreviewUrl(null)}
-        >
+      {previewUrl &&
+        mounted &&
+        createPortal(
           <div
-            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-4 shadow-xl"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-[2000] flex items-end justify-center bg-black/50 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+            onClick={() => setPreviewUrl(null)}
+            onTouchStart={(e) => e.stopPropagation()}
+            onTouchMove={(e) => e.stopPropagation()}
+            onTouchEnd={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+            onWheel={(e) => e.stopPropagation()}
           >
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-[#111827]">
-                공유용 리포트 카드 미리보기
-              </h3>
-              <button
-                type="button"
-                onClick={() => setPreviewUrl(null)}
-                aria-label="닫기"
-                className="rounded-lg p-1 text-[#6B7280] hover:bg-slate-100"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+            <div
+              className="max-h-[88dvh] w-full touch-auto overflow-y-auto overscroll-contain rounded-t-2xl border border-slate-200 bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-xl sm:max-w-md sm:rounded-2xl sm:pb-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="text-sm font-bold text-[#111827]">
+                  {t.share.previewTitle}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setPreviewUrl(null)}
+                  aria-label="Close"
+                  className="rounded-lg p-1 text-[#6B7280] hover:bg-slate-100"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
 
-            <div className="overflow-hidden rounded-xl border border-slate-200 bg-[#F9FAFB]">
-              <img
-                src={previewUrl}
-                alt="동네 안전 지도 카드 미리보기"
-                className="max-h-[60vh] w-full object-contain"
-              />
-            </div>
+              <div className="overflow-hidden rounded-xl border border-slate-200 bg-[#F9FAFB]">
+                <img
+                  src={previewUrl}
+                  alt={t.share.previewTitle}
+                  className="max-h-[60vh] w-full object-contain"
+                />
+              </div>
 
-            {imageCopyHint && (
-              <p className="mt-2 text-[11px] text-[#D97706]">{imageCopyHint}</p>
-            )}
+              {imageCopyHint && (
+                <p className="mt-2 text-[11px] text-[#D97706]">
+                  {imageCopyHint}
+                </p>
+              )}
 
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={handleDownloadPng}
-                className="flex items-center justify-center gap-1.5 rounded-lg bg-[#2563EB] px-3 py-2.5 text-xs font-semibold text-white hover:bg-blue-700"
-              >
-                <Download className="h-4 w-4" />
-                <span>PNG 다운로드</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleCopyImage()}
-                className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-[#111827] hover:bg-[#F9FAFB]"
-              >
-                {copiedImage ? (
-                  <>
-                    <Check className="h-4 w-4 text-[#059669]" />
-                    <span>복사 완료</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-4 w-4 text-[#6B7280]" />
-                    <span>이미지 복사</span>
-                  </>
-                )}
-              </button>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={handleDownloadPng}
+                  className="flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg bg-[#2563EB] px-3 py-2.5 text-xs font-semibold text-white hover:bg-blue-700"
+                >
+                  <Download className="h-4 w-4" />
+                  <span>{t.share.downloadPng}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyImage()}
+                  className="flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-[#111827] hover:bg-[#F9FAFB]"
+                >
+                  {copiedImage ? (
+                    <>
+                      <Check className="h-4 w-4 text-[#059669]" />
+                      <span>{t.share.copied}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-4 w-4 text-[#6B7280]" />
+                      <span>{t.share.copyImage}</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
       <ShareModal
         isOpen={shareOpen}
         onClose={() => setShareOpen(false)}
