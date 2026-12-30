@@ -25,13 +25,17 @@ export function Header({ activeTab, onTabChange, onLogoClick }: HeaderProps) {
 
   useEffect(() => {
     if (!langOpen) return;
-    const onOutside = (e: MouseEvent) => {
+    const onOutside = (e: MouseEvent | TouchEvent) => {
       if (langRef.current && !langRef.current.contains(e.target as Node)) {
         setLangOpen(false);
       }
     };
     document.addEventListener("mousedown", onOutside);
-    return () => document.removeEventListener("mousedown", onOutside);
+    document.addEventListener("touchstart", onOutside, { passive: true });
+    return () => {
+      document.removeEventListener("mousedown", onOutside);
+      document.removeEventListener("touchstart", onOutside);
+    };
   }, [langOpen]);
 
   const tabs: Array<{
@@ -70,14 +74,14 @@ export function Header({ activeTab, onTabChange, onLogoClick }: HeaderProps) {
             (onLogoClick ?? (() => onTabChange("score")))();
           }}
           aria-label="동네 안전 지도 초기화"
-          className="relative z-10 inline-flex min-h-[44px] min-w-0 shrink cursor-pointer touch-manipulation select-none items-center gap-1.5 whitespace-nowrap text-[13px] font-bold tracking-tight text-[#111827] transition-opacity active:opacity-60 sm:text-lg"
+          className="relative z-10 inline-flex min-h-[44px] min-w-0 shrink cursor-pointer touch-manipulation select-none items-center gap-1.5 whitespace-nowrap pr-1 text-[13px] font-bold tracking-tight text-[#111827] transition-opacity active:opacity-60 sm:text-lg"
         >
           <ShieldCheck
-            className="h-[18px] w-[18px] shrink-0 text-[#2563EB] sm:h-5 sm:w-5"
+            className="pointer-events-none h-[18px] w-[18px] shrink-0 text-[#2563EB] sm:h-5 sm:w-5"
             strokeWidth={2}
             aria-hidden="true"
           />
-          <span className="truncate">{t.appName}</span>
+          <span className="pointer-events-none truncate">{t.appName}</span>
         </button>
 
         {/* 우측 3탭 + 언어 선택 드롭다운 */}

@@ -185,6 +185,7 @@ export function HomePageClient({
   // 로고 클릭 시 SPA 리셋용 키 (SearchBar / MapLegend / SafetyScorePanel / NightRouteView)
   const [resetNonce, setResetNonce] = useState<number>(0);
   const [resetToast, setResetToast] = useState<boolean>(false);
+  const resetToastTimerRef = useRef<number | null>(null);
   const skipUrlSyncOnceRef = useRef<boolean>(false);
 
   // 관심 동네 즐겨찾기 (최대 5개, localStorage)
@@ -811,7 +812,13 @@ export function HomePageClient({
     setFavoriteLimitMsg(null);
     setResetNonce((n) => n + 1);
     setResetToast(true);
-    window.setTimeout(() => setResetToast(false), 1500);
+    if (resetToastTimerRef.current !== null) {
+      window.clearTimeout(resetToastTimerRef.current);
+    }
+    resetToastTimerRef.current = window.setTimeout(
+      () => setResetToast(false),
+      1500
+    );
 
     if (typeof window !== "undefined") {
       window.history.replaceState(null, "", "/");
