@@ -3,8 +3,8 @@
 import {
   Check,
   Copy,
+  Instagram,
   Link2,
-  Mail,
   MessageCircle,
   Share2,
   X,
@@ -22,7 +22,10 @@ const SHARE_COPY: Record<
     copied: string;
     nativeShare: string;
     quickShare: string;
-    email: string;
+    kakao: string;
+    kakaoToast: string;
+    instagram: string;
+    instaToast: string;
     copyAll: string;
     copiedAll: string;
     close: string;
@@ -35,7 +38,10 @@ const SHARE_COPY: Record<
     copied: "복사됨",
     nativeShare: "다른 앱으로 공유",
     quickShare: "바로 공유하기",
-    email: "이메일",
+    kakao: "카카오톡",
+    kakaoToast: "요약+링크가 복사되었습니다. 카카오톡에 붙여넣기 하세요.",
+    instagram: "인스타",
+    instaToast: "요약+링크가 복사되었습니다. Instagram에 붙여넣기 하세요.",
     copyAll: "요약+링크 복사",
     copiedAll: "복사 완료",
     close: "닫기",
@@ -47,7 +53,10 @@ const SHARE_COPY: Record<
     copied: "Copied",
     nativeShare: "Share to apps",
     quickShare: "Quick share",
-    email: "Email",
+    kakao: "KakaoTalk",
+    kakaoToast: "Summary & link copied. Paste it in KakaoTalk.",
+    instagram: "Instagram",
+    instaToast: "Summary & link copied. Paste it in Instagram.",
     copyAll: "Copy summary + link",
     copiedAll: "Copied",
     close: "Close",
@@ -59,7 +68,10 @@ const SHARE_COPY: Record<
     copied: "コピー済",
     nativeShare: "他のアプリで共有",
     quickShare: "すぐに共有",
-    email: "メール",
+    kakao: "カカオ",
+    kakaoToast: "要約とリンクをコピーしました。カカオトークに貼り付けてください。",
+    instagram: "Instagram",
+    instaToast: "要約とリンクをコピーしました。Instagramに貼り付けてください。",
     copyAll: "要約+リンク",
     copiedAll: "コピー済",
     close: "閉じる",
@@ -71,7 +83,10 @@ const SHARE_COPY: Record<
     copied: "已复制",
     nativeShare: "分享到其他应用",
     quickShare: "快速分享",
-    email: "邮件",
+    kakao: "KakaoTalk",
+    kakaoToast: "已复制摘要和链接，请在 KakaoTalk 中粘贴。",
+    instagram: "Instagram",
+    instaToast: "已复制摘要和链接，请在 Instagram 中粘贴。",
     copyAll: "复制摘要+链接",
     copiedAll: "已复制",
     close: "关闭",
@@ -87,7 +102,7 @@ interface ShareModalProps {
 }
 
 /**
- * 공용 공유 모달/시트 (z-[2000], 시스템 공유 + 링크 복사 + SNS/이메일 퀵 공유)
+ * 공용 공유 모달/시트 (z-[2000], 시스템 공유 + 링크 복사 + X/카카오톡/Threads/인스타/요약+링크)
  */
 export function ShareModal({
   isOpen,
@@ -100,6 +115,7 @@ export function ShareModal({
   const c = SHARE_COPY[lang];
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedAll, setCopiedAll] = useState(false);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [canNativeShare, setCanNativeShare] = useState(false);
 
   useEffect(() => {
@@ -121,6 +137,11 @@ export function ShareModal({
 
   const fullText = `${title}\n${summary}`;
   const fullWithUrl = `${fullText}\n${url}`;
+
+  const showToast = (msg: string) => {
+    setToastMsg(msg);
+    window.setTimeout(() => setToastMsg(null), 2600);
+  };
 
   const handleCopyLink = async () => {
     try {
@@ -150,10 +171,35 @@ export function ShareModal({
     }
   };
 
+  const handleKakaoShare = async () => {
+    try {
+      await navigator.clipboard.writeText(fullWithUrl);
+    } catch {
+      // 무시
+    }
+    if (canNativeShare) {
+      await handleNativeShare();
+    } else {
+      showToast(c.kakaoToast);
+    }
+  };
+
+  const handleInstagramShare = async () => {
+    try {
+      await navigator.clipboard.writeText(fullWithUrl);
+    } catch {
+      // 무시
+    }
+    if (canNativeShare) {
+      await handleNativeShare();
+    } else {
+      showToast(c.instaToast);
+      window.open("https://www.instagram.com/", "_blank", "noopener,noreferrer");
+    }
+  };
+
   const xUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(fullText)}&url=${encodeURIComponent(url)}`;
-  const lineUrl = `https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(url)}`;
   const threadsUrl = `https://www.threads.net/intent/post?text=${encodeURIComponent(fullWithUrl)}`;
-  const mailUrl = `mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(fullWithUrl)}`;
 
   return (
     <div
@@ -189,7 +235,7 @@ export function ShareModal({
           {summary}
         </p>
 
-        {/* ② 시스템 공유 (지원 브라우저) */}
+        {/* 시스템 공유 (지원 브라우저) */}
         {canNativeShare && (
           <button
             type="button"
@@ -201,7 +247,7 @@ export function ShareModal({
           </button>
         )}
 
-        {/* ① 링크 복사 영역 */}
+        {/* 링크 복사 영역 */}
         <div className="space-y-1.5">
           <p className="text-[11px] font-semibold text-[#6B7280]">
             {c.linkSection}
@@ -230,7 +276,7 @@ export function ShareModal({
           </div>
         </div>
 
-        {/* ③ 바로 공유하기 (SNS / 메신저 / 이메일 / 요약+링크) */}
+        {/* 바로 공유하기 (X / 카카오톡 / Threads / 인스타 / 요약+링크 복사) */}
         <div className="space-y-2">
           <p className="text-[11px] font-semibold text-[#6B7280]">
             {c.quickShare}
@@ -247,17 +293,18 @@ export function ShareModal({
               </span>
               <span>X</span>
             </a>
-            <a
-              href={lineUrl}
-              target="_blank"
-              rel="noopener noreferrer"
+
+            <button
+              type="button"
+              onClick={() => void handleKakaoShare()}
               className="flex flex-col items-center gap-1 rounded-xl border border-slate-200 bg-white py-2.5 transition hover:bg-slate-50"
             >
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#06C755] text-white">
-                <MessageCircle className="h-3.5 w-3.5" />
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#FEE500] text-[#3C1E1E]">
+                <MessageCircle className="h-3.5 w-3.5 fill-[#3C1E1E]" />
               </span>
-              <span>LINE</span>
-            </a>
+              <span className="whitespace-nowrap">{c.kakao}</span>
+            </button>
+
             <a
               href={threadsUrl}
               target="_blank"
@@ -269,15 +316,24 @@ export function ShareModal({
               </span>
               <span>Threads</span>
             </a>
-            <a
-              href={mailUrl}
+
+            <button
+              type="button"
+              onClick={() => void handleInstagramShare()}
               className="flex flex-col items-center gap-1 rounded-xl border border-slate-200 bg-white py-2.5 transition hover:bg-slate-50"
             >
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-600 text-white">
-                <Mail className="h-3.5 w-3.5" />
+              <span
+                className="flex h-7 w-7 items-center justify-center rounded-full text-white"
+                style={{
+                  background:
+                    "linear-gradient(135deg, #f58529 0%, #dd2a7b 55%, #8134af 100%)",
+                }}
+              >
+                <Instagram className="h-3.5 w-3.5" />
               </span>
-              <span className="truncate">{c.email}</span>
-            </a>
+              <span className="whitespace-nowrap">{c.instagram}</span>
+            </button>
+
             <button
               type="button"
               onClick={() => void handleCopyAll()}
@@ -296,6 +352,12 @@ export function ShareModal({
             </button>
           </div>
         </div>
+
+        {toastMsg && (
+          <p className="rounded-lg bg-slate-900 px-3 py-2 text-center text-[11px] font-medium text-white">
+            {toastMsg}
+          </p>
+        )}
       </div>
     </div>
   );
