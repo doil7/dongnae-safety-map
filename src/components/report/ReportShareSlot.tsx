@@ -1,9 +1,11 @@
 "use client";
 
-import { Check, Copy, Download, Link2, Loader2, X } from "lucide-react";
+import { Check, Copy, Download, Loader2, Share2, X } from "lucide-react";
 import { useState } from "react";
 import { useI18n } from "@/components/providers/LanguageProvider";
+import { ShareModal } from "@/components/share/ShareModal";
 import { buildLocalizedSummary } from "@/lib/i18n";
+import { SHARE_LABEL, localizePlaceName } from "@/lib/i18nExtra";
 import { formatRadiusLabel } from "@/lib/safety/scoring";
 import {
   buildSingleShareUrl,
@@ -25,7 +27,7 @@ export function ReportShareSlot({
 }: ReportShareSlotProps) {
   const { lang, t } = useI18n();
   const [copiedSummary, setCopiedSummary] = useState(false);
-  const [copiedLink, setCopiedLink] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [copiedImage, setCopiedImage] = useState(false);
   const [imageCopyHint, setImageCopyHint] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -56,22 +58,16 @@ export function ReportShareSlot({
     }
   };
 
-  const handleCopyLink = async () => {
-    const shareUrl = buildSingleShareUrl({
-      lat: report.center.lat,
-      lng: report.center.lng,
-      radius: report.radiusMeters,
-      crimeType,
-      name: report.locationName,
-    });
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      setCopiedLink(true);
-      setTimeout(() => setCopiedLink(false), 2000);
-    } catch {
-      // ignore
-    }
-  };
+  const shareUrl = buildSingleShareUrl({
+    lat: report.center.lat,
+    lng: report.center.lng,
+    radius: report.radiusMeters,
+    crimeType,
+    name: report.locationName,
+  });
+  const displayPlace = localizePlaceName(report.locationName, lang);
+  const shareTitle = `${t.appName} · ${displayPlace}`;
+  const shareSummary = buildLocalizedSummary(report, crimeType, lang);
 
   const handleOpenCardPreview = async () => {
     setIsGenerating(true);
@@ -148,20 +144,11 @@ export function ReportShareSlot({
 
         <button
           type="button"
-          onClick={() => void handleCopyLink()}
+          onClick={() => setShareOpen(true)}
           className="inline-flex min-h-[38px] items-center justify-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs font-medium text-[#111827] transition hover:bg-[#F9FAFB]"
         >
-          {copiedLink ? (
-            <>
-              <Check className="h-3.5 w-3.5 text-[#059669]" />
-              <span>{t.share.copied}</span>
-            </>
-          ) : (
-            <>
-              <Link2 className="h-3.5 w-3.5 text-[#6B7280]" />
-              <span>{t.share.copyLink}</span>
-            </>
-          )}
+          <Share2 className="h-3.5 w-3.5 text-[#6B7280]" />
+          <span>{SHARE_LABEL[lang]}</span>
         </button>
 
         <button
@@ -244,6 +231,13 @@ export function ReportShareSlot({
           </div>
         </div>
       )}
+      <ShareModal
+        isOpen={shareOpen}
+        onClose={() => setShareOpen(false)}
+        title={shareTitle}
+        summary={shareSummary}
+        url={shareUrl}
+      />
     </>
   );
 }

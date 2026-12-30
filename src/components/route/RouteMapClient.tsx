@@ -2,6 +2,7 @@
 
 import L from "leaflet";
 import { useEffect, useMemo, useState } from "react";
+import { useI18n } from "@/components/providers/LanguageProvider";
 import {
   CircleMarker,
   MapContainer,
@@ -203,7 +204,65 @@ export function RouteMapClient({
   showCrimeWms,
   showWomenWms,
 }: RouteMapClientProps) {
+  const { lang } = useI18n();
   const [zoom, setZoom] = useState(15);
+
+  const pinText =
+    lang === "en"
+      ? {
+          start: "Start",
+          end: "End",
+          seg: (n: number) => `! ${n} seg`,
+          dangerTitle: (n: number) => `Caution: ${n} consecutive seg`,
+          noLightBoth: "Low lighting & CCTV",
+          noLight: "Low lighting",
+          noCctv: "Low CCTV",
+          highRisk: "High risk density",
+          maxGrade: (g: number) => `Max Crime Grade ${g}`,
+          startPop: (name: string) => `Start: ${name}`,
+          endPop: (name: string) => `End: ${name}`,
+        }
+      : lang === "ja"
+        ? {
+            start: "出発",
+            end: "到着",
+            seg: (n: number) => `! ${n}区間`,
+            dangerTitle: (n: number) => `夜間注意 連続${n}区間`,
+            noLightBoth: "保安灯・CCTV不足",
+            noLight: "保安灯不足",
+            noCctv: "CCTV不足",
+            highRisk: "高リスク密度区間",
+            maxGrade: (g: number) => `犯罪注意 最高${g}等級`,
+            startPop: (name: string) => `出発: ${name}`,
+            endPop: (name: string) => `到着: ${name}`,
+          }
+        : lang === "zh"
+          ? {
+              start: "起点",
+              end: "终点",
+              seg: (n: number) => `! ${n}段`,
+              dangerTitle: (n: number) => `夜间注意 连续${n}段`,
+              noLightBoth: "路灯・监控不足",
+              noLight: "路灯不足",
+              noCctv: "监控不足",
+              highRisk: "高风险密度段",
+              maxGrade: (g: number) => `犯罪关注 最高${g}级`,
+              startPop: (name: string) => `起点: ${name}`,
+              endPop: (name: string) => `终点: ${name}`,
+            }
+          : {
+              start: "출발",
+              end: "도착",
+              seg: (n: number) => `! ${n}구간`,
+              dangerTitle: (n: number) => `야간 주의 연속 ${n}구간`,
+              noLightBoth: "보안등·CCTV 부족",
+              noLight: "보안등 부족",
+              noCctv: "CCTV 부족",
+              highRisk: "고위험 밀도 구간",
+              maxGrade: (g: number) => `범죄주의 최고 ${g}등급`,
+              startPop: (name: string) => `출발: ${name}`,
+              endPop: (name: string) => `도착: ${name}`,
+            };
 
   const selectedRoute = useMemo(
     () => routes.find((r) => r.id === selectedRouteId) ?? routes[0] ?? null,
@@ -214,22 +273,22 @@ export function RouteMapClient({
     () =>
       L.divIcon({
         className: "",
-        html: `<div style="background:#059669;color:#fff;font-size:10px;font-weight:800;padding:3px 8px;border-radius:9999px;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.3);white-space:nowrap;line-height:1;">출발</div>`,
+        html: `<div style="background:#059669;color:#fff;font-size:10px;font-weight:800;padding:3px 8px;border-radius:9999px;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.3);white-space:nowrap;line-height:1;">${pinText.start}</div>`,
         iconSize: [44, 22],
         iconAnchor: [22, 11],
       }),
-    []
+    [pinText.start]
   );
 
   const endIcon = useMemo(
     () =>
       L.divIcon({
         className: "",
-        html: `<div style="background:#3730a3;color:#fff;font-size:10px;font-weight:800;padding:3px 8px;border-radius:9999px;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.3);white-space:nowrap;line-height:1;">도착</div>`,
+        html: `<div style="background:#3730a3;color:#fff;font-size:10px;font-weight:800;padding:3px 8px;border-radius:9999px;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.3);white-space:nowrap;line-height:1;">${pinText.end}</div>`,
         iconSize: [44, 22],
         iconAnchor: [22, 11],
       }),
-    []
+    [pinText.end]
   );
 
   // 연속된 danger 세그먼트를 단일 대표 경고 배지로 병합
@@ -443,8 +502,8 @@ export function RouteMapClient({
 
       {/* 병합된 사각지대 대표 경고 배지 */}
       {dangerGroups.map((dg) => {
-        const label = dg.count > 1 ? `! ${dg.count}구간` : "!";
-        const width = dg.count > 1 ? 54 : 20;
+        const label = dg.count > 1 ? pinText.seg(dg.count) : "!";
+        const width = dg.count > 1 ? 58 : 20;
         const icon = L.divIcon({
           className: "",
           html: `<div style="height:20px;min-width:${width}px;padding:0 5px;border-radius:9999px;background:#ef4444;color:#fff;border:1.8px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.32);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;white-space:nowrap;">${label}</div>`,
@@ -453,24 +512,24 @@ export function RouteMapClient({
         });
         return (
           <Marker
-            key={dg.key}
+            key={`${dg.key}-${lang}`}
             position={[dg.midpoint.lat, dg.midpoint.lng]}
             icon={icon}
           >
             <Popup>
               <div className="text-xs">
                 <p className="font-bold text-red-700">
-                  야간 주의 연속 {dg.count}구간
+                  {pinText.dangerTitle(dg.count)}
                 </p>
                 <p className="mt-0.5 text-slate-600">
                   {dg.missingLight && dg.missingCctv
-                    ? "보안등·CCTV 부족"
+                    ? pinText.noLightBoth
                     : dg.missingLight
-                      ? "보안등 부족"
+                      ? pinText.noLight
                       : dg.missingCctv
-                        ? "CCTV 부족"
-                        : "고위험 밀도 구간"}{" "}
-                  / 범죄주의 최고 {dg.maxGrade}등급
+                        ? pinText.noCctv
+                        : pinText.highRisk}{" "}
+                  / {pinText.maxGrade(dg.maxGrade)}
                 </p>
               </div>
             </Popup>
@@ -480,19 +539,27 @@ export function RouteMapClient({
 
       {/* 출발 / 도착 핀 */}
       {origin && (
-        <Marker position={[origin.lat, origin.lng]} icon={startIcon}>
+        <Marker
+          key={`start-${lang}`}
+          position={[origin.lat, origin.lng]}
+          icon={startIcon}
+        >
           <Popup>
             <p className="text-xs font-bold text-slate-900">
-              출발: {origin.name}
+              {pinText.startPop(origin.name)}
             </p>
           </Popup>
         </Marker>
       )}
       {destination && (
-        <Marker position={[destination.lat, destination.lng]} icon={endIcon}>
+        <Marker
+          key={`end-${lang}`}
+          position={[destination.lat, destination.lng]}
+          icon={endIcon}
+        >
           <Popup>
             <p className="text-xs font-bold text-slate-900">
-              도착: {destination.name}
+              {pinText.endPop(destination.name)}
             </p>
           </Popup>
         </Marker>

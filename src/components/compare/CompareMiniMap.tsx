@@ -3,6 +3,7 @@
 import L from "leaflet";
 import { Maximize2 } from "lucide-react";
 import { useEffect, useMemo } from "react";
+import { useI18n } from "@/components/providers/LanguageProvider";
 import {
   Circle,
   CircleMarker,
@@ -60,6 +61,15 @@ export function CompareMiniMap({
   features,
   onExpand,
 }: CompareMiniMapProps) {
+  const { lang } = useI18n();
+  const expandLabel =
+    lang === "en"
+      ? "Expand map"
+      : lang === "ja"
+        ? "大きく見る"
+        : lang === "zh"
+          ? "查看大图"
+          : "지도에서 크게 보기";
   const centerIcon = useMemo(
     () =>
       L.divIcon({
@@ -163,7 +173,7 @@ export function CompareMiniMap({
         className="absolute top-2 right-2 z-[500] inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white/95 px-2 py-1 text-[11px] font-semibold text-slate-700 shadow-sm backdrop-blur transition hover:bg-white hover:text-slate-900"
       >
         <Maximize2 className="h-3 w-3" />
-        <span>지도에서 크게 보기</span>
+        <span>{expandLabel}</span>
       </button>
     </div>
   );

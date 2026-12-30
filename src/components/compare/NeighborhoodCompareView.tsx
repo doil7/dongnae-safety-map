@@ -12,6 +12,7 @@ import {
   LocateFixed,
   MapPin,
   Search,
+  Share2,
   Trophy,
   X,
 } from "lucide-react";
@@ -24,7 +25,8 @@ import {
 } from "@/components/compare/CompareRadarChart";
 import type { FavoritePlace } from "@/lib/favorites";
 import { buildLocalizedSummary } from "@/lib/i18n";
-import { EXTRA_DICT } from "@/lib/i18nExtra";
+import { EXTRA_DICT, SHARE_LABEL, localizePlaceName } from "@/lib/i18nExtra";
+import { ShareModal } from "@/components/share/ShareModal";
 import { josaIGa, splitMyLocationPrefix } from "@/lib/korean";
 import { formatRadiusLabel } from "@/lib/safety/scoring";
 import {
@@ -127,6 +129,7 @@ function LocationNameBadge({
   rawName: string;
   side: "A" | "B";
 }) {
+  const { lang, t } = useI18n();
   const { isMyLocation, displayName } = splitMyLocationPrefix(rawName);
   const dotCls = side === "A" ? "bg-[#1e293b]" : "bg-[#2563eb]";
   const labelCls = side === "A" ? "text-[#1e293b]" : "text-[#2563eb]";
@@ -142,11 +145,11 @@ function LocationNameBadge({
       {isMyLocation && (
         <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">
           <MapPin className="h-2.5 w-2.5" />
-          내 위치
+          {t.search.myLocation}
         </span>
       )}
       <span className="truncate text-sm font-bold text-[#111827]">
-        {displayName}
+        {localizePlaceName(displayName, lang)}
       </span>
     </div>
   );
@@ -386,6 +389,7 @@ export function NeighborhoodCompareView({
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [hoveredRowTip, setHoveredRowTip] = useState<string | null>(null);
@@ -600,10 +604,20 @@ export function NeighborhoodCompareView({
     }
   };
 
-  const nameA = locationA ? splitMyLocationPrefix(locationA.name).displayName : "동네 A";
-  const nameB = locationB ? splitMyLocationPrefix(locationB.name).displayName : "동네 B";
+  const nameA = locationA
+    ? localizePlaceName(
+        splitMyLocationPrefix(locationA.name).displayName,
+        lang
+      )
+    : "A";
+  const nameB = locationB
+    ? localizePlaceName(
+        splitMyLocationPrefix(locationB.name).displayName,
+        lang
+      )
+    : "B";
   const radiusLabel = formatRadiusLabel(radiusMeters);
-  const crimeLabel = CRIME_SUBTYPE_WMS_CONFIG[crimeType]?.label ?? "전체";
+  const crimeLabel = t.crimeTypes[crimeType] ?? t.crimeTypes.all;
   const scoreDiff = reportA && reportB ? reportA.score - reportB.score : 0;
 
   // 레이더 차트 5축 계산
@@ -621,10 +635,20 @@ export function NeighborhoodCompareView({
     const maxCctv = Math.max(cctvDenA, cctvDenB, 1);
     const maxBell = Math.max(bellDenA, bellDenB, 1);
 
+    const uPts = (n: string) => t.panel.points(n);
+    const uUnit =
+      lang === "en"
+        ? { bell: "", cctv: "", light: "" }
+        : lang === "ja"
+          ? { bell: "個", cctv: "台", light: "基" }
+          : lang === "zh"
+            ? { bell: "个", cctv: "台", light: "盏" }
+            : { bell: "개", cctv: "대", light: "개" };
+
     return [
       {
         key: "crime",
-        label: "범죄 안전",
+        label: lang === "en" ? "Crime Safety" : lang === "ja" ? "犯罪安全" : lang === "zh" ? "犯罪安全" : "범죄 안전",
         scoreA: Math.max(0, 100 - crimeA * 2.2),
         scoreB: Math.max(0, 100 - crimeB * 2.2),
         rawA: `${crimeA.toFixed(1)}%`,
@@ -632,7 +656,7 @@ export function NeighborhoodCompareView({
       },
       {
         key: "flood",
-        label: "침수 안전",
+        label: lang === "en" ? "Flood Safety" : lang === "ja" ? "浸水安全" : lang === "zh" ? "内涝安全" : "침수 안전",
         scoreA: Math.max(0, 100 - floodA * 2.2),
         scoreB: Math.max(0, 100 - floodB * 2.2),
         rawA: `${floodA.toFixed(1)}%`,
@@ -640,71 +664,86 @@ export function NeighborhoodCompareView({
       },
       {
         key: "cctv",
-        label: "CCTV 밀도",
+        label: lang === "en" ? "CCTV Density" : lang === "ja" ? "CCTV密度" : lang === "zh" ? "监控密度" : "CCTV 밀도",
         scoreA: Math.round((cctvDenA / maxCctv) * 100),
         scoreB: Math.round((cctvDenB / maxCctv) * 100),
-        rawA: `${cctvDenA}/km²`,
-        rawB: `${cctvDenB}/km²`,
+        rawA: `${cctvDenA}${uUnit.cctv}/km²`,
+        rawB: `${cctvDenB}${uUnit.cctv}/km²`,
       },
       {
         key: "bell",
-        label: "비상벨 밀도",
+        label: lang === "en" ? "Bell Density" : lang === "ja" ? "ベル密度" : lang === "zh" ? "报警器密度" : "비상벨 밀도",
         scoreA: Math.round((bellDenA / maxBell) * 100),
         scoreB: Math.round((bellDenB / maxBell) * 100),
-        rawA: `${bellDenA}/km²`,
-        rawB: `${bellDenB}/km²`,
+        rawA: `${bellDenA}${uUnit.bell}/km²`,
+        rawB: `${bellDenB}${uUnit.bell}/km²`,
       },
       {
         key: "coverage",
-        label: "커버리지",
+        label: lang === "en" ? "Coverage" : lang === "ja" ? "カバー率" : lang === "zh" ? "覆盖率" : "커버리지",
         scoreA: reportA.blindSpot.coverageRatio,
         scoreB: reportB.blindSpot.coverageRatio,
         rawA: `${reportA.blindSpot.coverageRatio}%`,
         rawB: `${reportB.blindSpot.coverageRatio}%`,
       },
     ];
-  }, [reportA, reportB, radiusMeters]);
+    void uPts;
+  }, [reportA, reportB, radiusMeters, lang, t.panel]);
 
   // 핵심 격차 TOP 3 자동 요약
   const topGaps = useMemo(() => {
     if (!reportA || !reportB) return [];
     const gaps: Array<{ label: string; score: number; text: string; winner: "A" | "B" }> = [];
+    const moreText = (wName: string, n: number, unit: string, ratio: string | null) =>
+      lang === "en"
+        ? `${wName} +${n}${unit}${ratio ? ` (${ratio})` : ""}`
+        : lang === "ja"
+          ? `${wName} +${n}${unit}${ratio ? ` (${ratio})` : ""}`
+          : lang === "zh"
+            ? `${wName} +${n}${unit}${ratio ? ` (${ratio})` : ""}`
+            : `${josaIGa(wName)} +${n}${unit}${ratio ? ` (${ratio})` : ""} 더 많음`;
 
     const bellDiff = reportA.counts.emergencyBell - reportB.counts.emergencyBell;
     if (bellDiff !== 0) {
       const winner = bellDiff > 0 ? "A" : "B";
+      const wName = winner === "A" ? nameA : nameB;
       const ratio = formatRatioBadge(
         reportA.counts.emergencyBell,
         reportB.counts.emergencyBell
       );
       gaps.push({
-        label: "안전비상벨",
+        label: t.panel.bell,
         score: Math.abs(bellDiff) * 2 + (ratio ? 30 : 0),
         winner,
-        text: `${winner === "A" ? josaIGa(nameA) : josaIGa(nameB)} +${Math.abs(bellDiff)}개${ratio ? ` (${ratio})` : ""} 더 많음`,
+        text: moreText(wName, Math.abs(bellDiff), lang === "en" ? "" : lang === "ja" ? "個" : lang === "zh" ? "个" : "개", ratio),
       });
     }
 
     const cctvDiff = reportA.counts.cctv - reportB.counts.cctv;
     if (cctvDiff !== 0) {
       const winner = cctvDiff > 0 ? "A" : "B";
+      const wName = winner === "A" ? nameA : nameB;
       const ratio = formatRatioBadge(reportA.counts.cctv, reportB.counts.cctv);
       gaps.push({
-        label: "CCTV",
+        label: t.panel.cctv,
         score: Math.abs(cctvDiff) * 0.8 + (ratio ? 20 : 0),
         winner,
-        text: `${winner === "A" ? josaIGa(nameA) : josaIGa(nameB)} +${Math.abs(cctvDiff)}대${ratio ? ` (${ratio})` : ""} 더 많음`,
+        text: moreText(wName, Math.abs(cctvDiff), lang === "en" ? "" : "台", ratio),
       });
     }
 
     const covDiff = reportA.blindSpot.coverageRatio - reportB.blindSpot.coverageRatio;
     if (covDiff !== 0) {
       const winner = covDiff > 0 ? "A" : "B";
+      const wName = winner === "A" ? nameA : nameB;
       gaps.push({
-        label: "사각지대 커버리지",
+        label: t.panel.coverage(reportA.blindSpot.coverageRatio).split(" ")[0],
         score: Math.abs(covDiff) * 1.1,
         winner,
-        text: `${winner === "A" ? josaIGa(nameA) : josaIGa(nameB)} +${Math.abs(covDiff)}%p 우세`,
+        text:
+          lang === "ko"
+            ? `${josaIGa(wName)} +${Math.abs(covDiff)}%p 우세`
+            : `${wName} +${Math.abs(covDiff)}%p`,
       });
     }
 
@@ -713,16 +752,20 @@ export function NeighborhoodCompareView({
       (reportB.wmsRisk?.crime.areaPercent ?? 0);
     if (Math.abs(crimeDiff) >= 0.5) {
       const winner = crimeDiff < 0 ? "A" : "B";
+      const wName = winner === "A" ? nameA : nameB;
       gaps.push({
-        label: `범죄주의 (${crimeLabel})`,
+        label: t.panel.crimeHazardTitle(crimeLabel),
         score: Math.abs(crimeDiff) * 2.5,
         winner,
-        text: `${winner === "A" ? josaIGa(nameA) : josaIGa(nameB)} 위험 면적 ${Math.abs(crimeDiff).toFixed(1)}%p 낮음`,
+        text:
+          lang === "ko"
+            ? `${josaIGa(wName)} 위험 면적 ${Math.abs(crimeDiff).toFixed(1)}%p 낮음`
+            : `${wName} -${Math.abs(crimeDiff).toFixed(1)}%p`,
       });
     }
 
     return gaps.sort((x, y) => y.score - x.score).slice(0, 3);
-  }, [reportA, reportB, nameA, nameB, crimeLabel]);
+  }, [reportA, reportB, nameA, nameB, crimeLabel, lang, t.panel]);
 
   // 동네별 자동 특징 태그
   const buildTags = (
@@ -735,15 +778,19 @@ export function NeighborhoodCompareView({
       other.counts.emergencyBell
     );
     if (self.counts.emergencyBell > other.counts.emergencyBell && bellRatio) {
-      tags.push(`비상벨 ${bellRatio.replace("×", "")}배 우세`);
+      tags.push(`${t.panel.bell} ${bellRatio}`);
     }
     const cctvRatio = formatRatioBadge(self.counts.cctv, other.counts.cctv);
     if (self.counts.cctv > other.counts.cctv && cctvRatio) {
-      tags.push(`CCTV ${cctvRatio.replace("×", "")}배 우세`);
+      tags.push(`${t.panel.cctv} ${cctvRatio}`);
     }
-    tags.push(`커버리지 ${self.blindSpot.coverageRatio}%`);
+    tags.push(t.panel.coverage(self.blindSpot.coverageRatio));
     if (self.wmsRisk && self.wmsRisk.crime.level !== "없음") {
-      tags.push(`범죄 밀도 ${self.wmsRisk.crime.level}`);
+      tags.push(
+        lang === "ko"
+          ? `범죄 밀도 ${self.wmsRisk.crime.level}`
+          : `${t.crimeTypes.all} · ${t.riskLevels[self.wmsRisk.crime.level]}`
+      );
     }
     return tags.slice(0, 3);
   };
@@ -845,20 +892,11 @@ export function NeighborhoodCompareView({
           <button
             type="button"
             disabled={!locationA || !locationB}
-            onClick={() => void handleCopyCompareLink()}
+            onClick={() => setShareOpen(true)}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-[#111827] hover:bg-[#F9FAFB] disabled:opacity-40"
           >
-            {copiedLink ? (
-              <>
-                <Check className="h-3.5 w-3.5 text-[#059669]" />
-                <span className="text-[#059669]">비교 링크 복사됨</span>
-              </>
-            ) : (
-              <>
-                <Link2 className="h-3.5 w-3.5 text-[#6B7280]" />
-                <span>비교 링크 복사</span>
-              </>
-            )}
+            <Share2 className="h-3.5 w-3.5 text-[#6B7280]" />
+            <span>{SHARE_LABEL[lang]}</span>
           </button>
 
           <button
@@ -1175,91 +1213,108 @@ export function NeighborhoodCompareView({
                   radiusMeters
                 );
 
+                const uCctv = lang === "en" ? "" : lang === "ko" ? "대" : "台";
+                const uItem =
+                  lang === "en" ? "" : lang === "ja" ? "個" : lang === "zh" ? "个" : "개";
                 const rows = [
                   {
                     key: "score",
-                    label: "총점",
-                    tip: "기준 70점 + 방범 밀도 가점(최대 +30) - WMS 위험 감점(최대 -55)",
+                    label:
+                      lang === "en"
+                        ? "Total Score"
+                        : lang === "ja"
+                          ? "総合点"
+                          : lang === "zh"
+                            ? "总分"
+                            : "총점",
+                    tip: "70 + bonus (max +30) - WMS penalty (max -55)",
                     aNum: reportA.score,
                     bNum: reportB.score,
-                    aText: `${reportA.score}점 (${reportA.grade})`,
-                    bText: `${reportB.score}점 (${reportB.grade})`,
+                    aText: `${t.panel.points(String(reportA.score))} (${t.grades[reportA.grade]})`,
+                    bText: `${t.panel.points(String(reportB.score))} (${t.grades[reportB.grade]})`,
                     higherIsBetter: true,
-                    diffLabel: (d: number) => `+${d}점`,
+                    diffLabel: (d: number) => `+${t.panel.points(String(d))}`,
                     showRatio: false,
                   },
                   {
                     key: "crime",
-                    label: `범죄주의 (${crimeLabel})`,
-                    tip: "반경 원 내 범죄주의구간 WMS 유색 면적 비율(%) — 낮을수록 유리",
+                    label: t.panel.crimeHazardTitle(crimeLabel),
+                    tip: "WMS crime area % (lower is better)",
                     aNum: crimeA,
                     bNum: crimeB,
-                    aText: `${crimeA.toFixed(1)}% (${reportA.breakdown.crimePenalty.toFixed(1)}점)`,
-                    bText: `${crimeB.toFixed(1)}% (${reportB.breakdown.crimePenalty.toFixed(1)}점)`,
+                    aText: `${crimeA.toFixed(1)}% (${t.panel.points(reportA.breakdown.crimePenalty.toFixed(1))})`,
+                    bText: `${crimeB.toFixed(1)}% (${t.panel.points(reportB.breakdown.crimePenalty.toFixed(1))})`,
                     higherIsBetter: false,
                     diffLabel: (d: number) => `-${d.toFixed(1)}%p`,
                     showRatio: false,
                   },
                   {
                     key: "flood",
-                    label: "침수흔적",
-                    tip: "반경 원 내 과거 침수흔적 WMS 면적 비율(%) — 낮을수록 유리",
+                    label: t.panel.floodHazardTitle,
+                    tip: "Historical flood area % (lower is better)",
                     aNum: floodA,
                     bNum: floodB,
-                    aText: `${floodA.toFixed(1)}% (${reportA.breakdown.floodPenalty.toFixed(1)}점)`,
-                    bText: `${floodB.toFixed(1)}% (${reportB.breakdown.floodPenalty.toFixed(1)}점)`,
+                    aText: `${floodA.toFixed(1)}% (${t.panel.points(reportA.breakdown.floodPenalty.toFixed(1))})`,
+                    bText: `${floodB.toFixed(1)}% (${t.panel.points(reportB.breakdown.floodPenalty.toFixed(1))})`,
                     higherIsBetter: false,
                     diffLabel: (d: number) => `-${d.toFixed(1)}%p`,
                     showRatio: false,
                   },
                   {
                     key: "cctv",
-                    label: "CCTV",
-                    tip: `반경 ${radiusLabel} 내 방범 CCTV 개수 및 km²당 밀도`,
+                    label: t.panel.cctv,
+                    tip: `${radiusLabel} CCTV`,
                     aNum: reportA.counts.cctv,
                     bNum: reportB.counts.cctv,
-                    aText: `${reportA.counts.cctv}대 (${cctvDenA}/km²)`,
-                    bText: `${reportB.counts.cctv}대 (${cctvDenB}/km²)`,
+                    aText: `${reportA.counts.cctv}${uCctv} (${cctvDenA}/km²)`,
+                    bText: `${reportB.counts.cctv}${uCctv} (${cctvDenB}/km²)`,
                     higherIsBetter: true,
-                    diffLabel: (d: number) => `+${d}대`,
+                    diffLabel: (d: number) => `+${d}${uCctv}`,
                     showRatio: true,
                   },
                   {
                     key: "bell",
-                    label: "안전비상벨",
-                    tip: `반경 ${radiusLabel} 내 안전비상벨 개수 및 km²당 밀도`,
+                    label: t.panel.bell,
+                    tip: `${radiusLabel} ${t.panel.bell}`,
                     aNum: reportA.counts.emergencyBell,
                     bNum: reportB.counts.emergencyBell,
-                    aText: `${reportA.counts.emergencyBell}개 (${bellDenA}/km²)`,
-                    bText: `${reportB.counts.emergencyBell}개 (${bellDenB}/km²)`,
+                    aText: `${reportA.counts.emergencyBell}${uItem} (${bellDenA}/km²)`,
+                    bText: `${reportB.counts.emergencyBell}${uItem} (${bellDenB}/km²)`,
                     higherIsBetter: true,
-                    diffLabel: (d: number) => `+${d}개`,
+                    diffLabel: (d: number) => `+${d}${uItem}`,
                     showRatio: true,
                   },
                   {
                     key: "light",
-                    label: "보안등",
-                    tip: "도로 폭 12m 미만 골목길·주택가 보안등 기준 (대로변 가로등 미포함 · 원본 좌표 미제공 지자체·구간 제외 · 상업지/대로변은 낮게 나올 수 있음)",
+                    label: t.panel.streetLight,
+                    tip: EXTRA_DICT[lang].metric.lightTip,
                     aNum: reportA.counts.streetLight,
                     bNum: reportB.counts.streetLight,
                     aText:
                       reportA.hasStreetLightData === false &&
                       reportA.counts.streetLight === 0
-                        ? "데이터 미적재"
-                        : `${reportA.counts.streetLight}개 (${lightDenA}/km²)`,
+                        ? t.panel.unloaded
+                        : `${reportA.counts.streetLight}${uItem} (${lightDenA}/km²)`,
                     bText:
                       reportB.hasStreetLightData === false &&
                       reportB.counts.streetLight === 0
-                        ? "데이터 미적재"
-                        : `${reportB.counts.streetLight}개 (${lightDenB}/km²)`,
+                        ? t.panel.unloaded
+                        : `${reportB.counts.streetLight}${uItem} (${lightDenB}/km²)`,
                     higherIsBetter: true,
-                    diffLabel: (d: number) => `+${d}개`,
+                    diffLabel: (d: number) => `+${d}${uItem}`,
                     showRatio: true,
                   },
                   {
                     key: "coverage",
-                    label: "커버리지",
-                    tip: "위험 감점 대비 방범 밀도 가점 비율 (0~100%)",
+                    label:
+                      lang === "en"
+                        ? "Coverage"
+                        : lang === "ja"
+                          ? "カバー率"
+                          : lang === "zh"
+                            ? "覆盖率"
+                            : "커버리지",
+                    tip: "0–100%",
                     aNum: reportA.blindSpot.coverageRatio,
                     bNum: reportB.blindSpot.coverageRatio,
                     aText: `${reportA.blindSpot.coverageRatio}%`,
@@ -1558,6 +1613,26 @@ export function NeighborhoodCompareView({
             </button>
           </div>
         </div>
+      )}
+      {locationA && locationB && (
+        <ShareModal
+          isOpen={shareOpen}
+          onClose={() => setShareOpen(false)}
+          title={`${t.appName} · ${nameA} vs ${nameB}`}
+          summary={
+            scoreDiff === 0
+              ? tx.tieBanner(reportA?.score ?? 0)
+              : scoreDiff > 0
+                ? tx.winBanner(nameA, nameB, scoreDiff)
+                : tx.winBanner(nameB, nameA, Math.abs(scoreDiff))
+          }
+          url={buildCompareShareUrl({
+            a: locationA,
+            b: locationB,
+            radius: radiusMeters,
+            crimeType,
+          })}
+        />
       )}
     </main>
   );

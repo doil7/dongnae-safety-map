@@ -77,6 +77,44 @@ export interface ExtraDict {
   };
 }
 
+export const SHARE_LABEL: Record<Lang, string> = {
+  ko: "공유",
+  en: "Share",
+  ja: "共有",
+  zh: "分享",
+};
+
+const KNOWN_PLACE_MAP: Record<string, Record<Lang, string>> = {
+  강남역: { ko: "강남역", en: "Gangnam Stn", ja: "江南駅", zh: "江南站" },
+  홍대입구역: { ko: "홍대입구역", en: "Hongdae Stn", ja: "弘大入口駅", zh: "弘大入口站" },
+  신림역: { ko: "신림역", en: "Sillim Stn", ja: "新林駅", zh: "新林站" },
+  건대입구역: { ko: "건대입구역", en: "Konkuk Stn", ja: "建大入口駅", zh: "建大入口站" },
+  부천대학교: { ko: "부천대학교", en: "Bucheon Univ.", ja: "富川大学", zh: "富川大学" },
+  주안역: { ko: "주안역", en: "Juan Stn", ja: "朱安駅", zh: "朱安站" },
+  주안3동: { ko: "주안3동", en: "Juan 3-dong", ja: "朱安3洞", zh: "朱安3洞" },
+  역삼역: { ko: "역삼역", en: "Yeoksam Stn", ja: "駅三駅", zh: "驿三站" },
+  "부천역(북부)": { ko: "부천역(북부)", en: "Bucheon Stn (N)", ja: "富川駅(北口)", zh: "富川站(北)" },
+  "지도 선택 위치": { ko: "지도 선택 위치", en: "Selected Location", ja: "選択地点", zh: "所选位置" },
+};
+
+const MY_LOC_PREFIX: Record<Lang, string> = {
+  ko: "내 위치",
+  en: "My Location",
+  ja: "現在地",
+  zh: "我的位置",
+};
+
+export function localizePlaceName(raw: string | undefined, lang: Lang): string {
+  if (!raw) return KNOWN_PLACE_MAP["지도 선택 위치"][lang];
+  const trimmed = raw.trim();
+  if (trimmed === "내 위치") return MY_LOC_PREFIX[lang];
+  if (trimmed.startsWith("내 위치 · ")) {
+    const rest = trimmed.slice("내 위치 · ".length).trim();
+    return `${MY_LOC_PREFIX[lang]} · ${KNOWN_PLACE_MAP[rest]?.[lang] ?? rest}`;
+  }
+  return KNOWN_PLACE_MAP[trimmed]?.[lang] ?? trimmed;
+}
+
 export const EXTRA_DICT: Record<Lang, ExtraDict> = {
   ko: {
     metric: {

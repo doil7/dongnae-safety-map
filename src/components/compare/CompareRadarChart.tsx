@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useI18n } from "@/components/providers/LanguageProvider";
 
 export interface RadarAxis {
   key: string;
@@ -28,7 +29,16 @@ export function CompareRadarChart({
   nameB,
   axes,
 }: CompareRadarChartProps) {
+  const { lang } = useI18n();
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const hoverHint =
+    lang === "en"
+      ? "Hover over a point or label to view exact values."
+      : lang === "ja"
+        ? "各軸の点またはラベルにカーソルを合わせて詳細を確認。"
+        : lang === "zh"
+          ? "将鼠标悬停在顶点或标签上查看原始数值。"
+          : "각 축의 점이나 라벨에 마우스를 올려 원수치를 확인하세요.";
 
   const width = 320;
   const height = 248;
@@ -183,7 +193,7 @@ export function CompareRadarChart({
             </span>
           </>
         ) : (
-          <span>각 축의 점이나 라벨에 마우스를 올려 원수치를 확인하세요.</span>
+          <span>{hoverHint}</span>
         )}
       </div>
     </div>

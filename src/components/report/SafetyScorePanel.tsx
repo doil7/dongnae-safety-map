@@ -17,7 +17,7 @@ import { MetricBreakdown } from "@/components/report/MetricBreakdown";
 import { RegionSafetyInfoCard } from "@/components/report/RegionSafetyInfoCard";
 import { ReportShareSlot } from "@/components/report/ReportShareSlot";
 import { buildLocalizedSummary } from "@/lib/i18n";
-import { EXTRA_DICT } from "@/lib/i18nExtra";
+import { EXTRA_DICT, localizePlaceName } from "@/lib/i18nExtra";
 import { calculateChildSafetyScore } from "@/lib/safety/childScoring";
 import { formatRadiusLabel } from "@/lib/safety/scoring";
 import type {
@@ -312,7 +312,7 @@ export function SafetyScorePanel({
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <span className="truncate text-sm font-bold text-[#111827]">
-                {report.locationName ?? t.panel.defaultLocationName}
+                {localizePlaceName(report.locationName, lang)}
               </span>
               <span
                 className={`shrink-0 text-xs font-bold tabular-nums ${gradeStyle.text}`}
@@ -353,7 +353,7 @@ export function SafetyScorePanel({
                 {t.panel.radiusAnalysis(radiusLabel, isChildMode)}
               </p>
               <h2 className="mt-0.5 truncate text-lg font-bold tracking-tight text-[#111827]">
-                {report.locationName ?? t.panel.defaultLocationName}
+                {localizePlaceName(report.locationName, lang)}
               </h2>
             </div>
 
