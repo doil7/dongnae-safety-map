@@ -68,15 +68,15 @@ export function offsetLatLng(
 }
 
 /**
- * 좌표값이 유효한 위경도 범위인지 검사
+ * 좌표값이 대한민국 서비스 영역(위도 32~39, 경도 124~132) 내 유효한 위경도인지 검사
  */
 export function isValidLatLng(lat: number, lng: number): boolean {
   return (
     Number.isFinite(lat) &&
     Number.isFinite(lng) &&
-    lat >= -90 &&
-    lat <= 90 &&
-    lng >= -180 &&
-    lng <= 180
+    lat >= 32 &&
+    lat <= 39 &&
+    lng >= 124 &&
+    lng <= 132
   );
 }

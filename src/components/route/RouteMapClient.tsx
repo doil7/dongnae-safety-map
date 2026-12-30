@@ -3,6 +3,7 @@
 import L from "leaflet";
 import { useEffect, useMemo, useState } from "react";
 import { useI18n } from "@/components/providers/LanguageProvider";
+import { escapeHtml } from "@/lib/escapeHtml";
 import {
   CircleMarker,
   MapContainer,
@@ -273,7 +274,7 @@ export function RouteMapClient({
     () =>
       L.divIcon({
         className: "",
-        html: `<div style="background:#059669;color:#fff;font-size:10px;font-weight:800;padding:3px 8px;border-radius:9999px;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.3);white-space:nowrap;line-height:1;">${pinText.start}</div>`,
+        html: `<div style="background:#059669;color:#fff;font-size:10px;font-weight:800;padding:3px 8px;border-radius:9999px;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.3);white-space:nowrap;line-height:1;">${escapeHtml(pinText.start)}</div>`,
         iconSize: [44, 22],
         iconAnchor: [22, 11],
       }),
@@ -284,7 +285,7 @@ export function RouteMapClient({
     () =>
       L.divIcon({
         className: "",
-        html: `<div style="background:#3730a3;color:#fff;font-size:10px;font-weight:800;padding:3px 8px;border-radius:9999px;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.3);white-space:nowrap;line-height:1;">${pinText.end}</div>`,
+        html: `<div style="background:#3730a3;color:#fff;font-size:10px;font-weight:800;padding:3px 8px;border-radius:9999px;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.3);white-space:nowrap;line-height:1;">${escapeHtml(pinText.end)}</div>`,
         iconSize: [44, 22],
         iconAnchor: [22, 11],
       }),
@@ -506,7 +507,7 @@ export function RouteMapClient({
         const width = dg.count > 1 ? 58 : 20;
         const icon = L.divIcon({
           className: "",
-          html: `<div style="height:20px;min-width:${width}px;padding:0 5px;border-radius:9999px;background:#ef4444;color:#fff;border:1.8px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.32);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;white-space:nowrap;">${label}</div>`,
+          html: `<div style="height:20px;min-width:${width}px;padding:0 5px;border-radius:9999px;background:#ef4444;color:#fff;border:1.8px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.32);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;white-space:nowrap;">${escapeHtml(label)}</div>`,
           iconSize: [width, 20],
           iconAnchor: [width / 2, 10],
         });

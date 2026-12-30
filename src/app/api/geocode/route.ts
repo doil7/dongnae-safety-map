@@ -173,7 +173,9 @@ async function searchNominatim(
  */
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
-  const query = searchParams.get("q")?.trim();
+  const rawQuery = searchParams.get("q") ?? "";
+  // 제어문자 제거 및 최대 100자 제한
+  const query = rawQuery.replace(/[\x00-\x1F\x7F]/g, "").trim().slice(0, 100);
   const langParam = searchParams.get("lang")?.trim().toLowerCase() || "ko";
   const lang =
     langParam === "en" || langParam === "ja" || langParam === "zh"

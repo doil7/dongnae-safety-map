@@ -189,12 +189,9 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(
       {
-        error: "생활안전지도 WMS 타일 요청 실패",
+        error: "생활안전지도 WMS 타일 요청에 실패했습니다.",
         layerKey,
-        crimeType: crimeConfig?.key,
-        endpoint,
         upstreamStatus: response.status,
-        ...errFields,
       },
       { status: response.ok ? 502 : response.status }
     );
@@ -203,7 +200,7 @@ export async function GET(request: NextRequest) {
       error instanceof Error ? error.message : "알 수 없는 WMS 프록시 오류";
     console.error(`[SafeMap WMS] ${layerKey} 예외:`, message);
     return NextResponse.json(
-      { error: message, layerKey, endpoint },
+      { error: "일시적인 네트워크 오류로 타일을 불러오지 못했습니다.", layerKey },
       { status: 502 }
     );
   }
