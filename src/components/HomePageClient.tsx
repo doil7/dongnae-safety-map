@@ -4,6 +4,11 @@ import { MousePointerClick } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { NeighborhoodCompareView } from "@/components/compare/NeighborhoodCompareView";
 import { Header } from "@/components/layout/Header";
+import {
+  IntroModal,
+  saveIntroModalHideUntil,
+  shouldShowIntroModal,
+} from "@/components/layout/IntroModal";
 import { SearchBar } from "@/components/layout/SearchBar";
 import { MapLegend } from "@/components/map/MapLegend";
 import { SafetyMapWrapper } from "@/components/map/SafetyMapWrapper";
@@ -164,6 +169,9 @@ export function HomePageClient({
   const [readyToFetch, setReadyToFetch] = useState<boolean>(
     initialState.hasExplicitCoords || initialState.tab !== "score"
   );
+  // 첫 진입 안내 팝업 (SSR 하이드레이션 안전을 위해 초기값 false)
+  const [introModalOpen, setIntroModalOpen] = useState<boolean>(false);
+  const didMountIntroRef = useRef(false);
 
   // 슬라이더 드래그 시 과도한 API 호출 방지를 위한 디바운스 (280ms)
   useEffect(() => {
@@ -453,7 +461,7 @@ export function HomePageClient({
   );
 
   // 초기 진입 우선순위: URL 공유 좌표 > 저장된 기본 위치 > 브라우저 내 위치 > 강남역 폴백
-  useEffect(() => {
+  const startInitialLocationFlow = useCallback(() => {
     if (didAutoLocateRef.current) return;
     didAutoLocateRef.current = true;
 
@@ -504,7 +512,11 @@ export function HomePageClient({
     } catch {
       alreadyTried = false;
     }
-    if (alreadyTried || typeof navigator === "undefined" || !navigator.geolocation) {
+    if (
+      alreadyTried ||
+      typeof navigator === "undefined" ||
+      !navigator.geolocation
+    ) {
       setReadyToFetch(true);
       return;
     }
@@ -532,6 +544,28 @@ export function HomePageClient({
       requestCurrentLocation(true);
     }
   }, [initialState.hasExplicitCoords, initialState.tab, requestCurrentLocation]);
+
+  // 안내 팝업이 보이면 닫힌 직후 위치 요청 실행, 숨김 기간이면 즉시 위치 요청 실행
+  useEffect(() => {
+    if (didMountIntroRef.current) return;
+    didMountIntroRef.current = true;
+    if (shouldShowIntroModal()) {
+      setIntroModalOpen(true);
+    } else {
+      startInitialLocationFlow();
+    }
+  }, [startInitialLocationFlow]);
+
+  const handleCloseIntroModal = useCallback(
+    (hideDuration?: "day" | "week") => {
+      if (hideDuration) {
+        saveIntroModalHideUntil(hideDuration);
+      }
+      setIntroModalOpen(false);
+      startInitialLocationFlow();
+    },
+    [startInitialLocationFlow]
+  );
 
   // 지도 직접 클릭 / 핀 드래그 핸들러 (오차 원 숨김 + 카카오 역지오코딩)
   const handleMapClick = useCallback(
@@ -858,6 +892,8 @@ export function HomePageClient({
           </div>
         </main>
       )}
+
+      <IntroModal isOpen={introModalOpen} onClose={handleCloseIntroModal} />
     </div>
   );
 }
