@@ -180,6 +180,9 @@ export function HomePageClient({
   // 첫 진입 안내 팝업 (SSR 하이드레이션 안전을 위해 초기값 false)
   const [introModalOpen, setIntroModalOpen] = useState<boolean>(false);
   const didMountIntroRef = useRef(false);
+  // 로고 클릭 시 SPA 리셋용 키 (SearchBar / MapLegend / SafetyScorePanel / NightRouteView)
+  const [resetNonce, setResetNonce] = useState<number>(0);
+  const skipUrlSyncOnceRef = useRef<boolean>(false);
 
   // 관심 동네 즐겨찾기 (최대 5개, localStorage)
   const [favorites, setFavorites] = useState<FavoritePlace[]>([]);
@@ -249,6 +252,11 @@ export function HomePageClient({
   // 주소창 URL 조용히 동기화 (window.history.replaceState)
   useEffect(() => {
     if (typeof window === "undefined") return;
+    if (skipUrlSyncOnceRef.current) {
+      skipUrlSyncOnceRef.current = false;
+      window.history.replaceState(null, "", "/");
+      return;
+    }
     if (activeTab === "compare" && compareA && compareB) {
       const nextUrl = buildCompareShareUrl({
         a: compareA,
@@ -752,6 +760,71 @@ export function HomePageClient({
     setFavorites((prev) => removeFavoritePlace(prev, place));
   }, []);
 
+  // 로고 클릭 시 SPA 상태 즉시 초기화 (즐겨찾기·안내 팝업 숨김 기간은 유지, 안내 팝업 재노출 금지)
+  const handleResetApp = useCallback(() => {
+    skipUrlSyncOnceRef.current = true;
+    setActiveTab("score");
+    setMapMode("default");
+    setRadiusMeters(DEFAULT_RADIUS_METERS);
+    setDebouncedRadius(DEFAULT_RADIUS_METERS);
+    setCrimeType("all");
+    setCrimeStatsType("off");
+    setVisibility({
+      crime: true,
+      flood: true,
+      cctv: true,
+      streetLight: true,
+      emergencyBell: true,
+    });
+    setWmsVisibility({
+      crimeTotal: true,
+      womenNight: false,
+      floodTrace: false,
+      kidCrime: false,
+      crimeStats: false,
+    });
+    setWmsErrors({});
+    setShowPoliceLayer(false);
+    setShowConvenienceLayer(false);
+    setPolicePlaces([]);
+    setConveniencePlaces([]);
+    setBaseMap("osm");
+    setMobileBaseMapOpen(false);
+    setCompareA(null);
+    setCompareB(null);
+    setLocationError(null);
+    setLocationAccuracy(null);
+    setFavoriteLimitMsg(null);
+    setResetNonce((n) => n + 1);
+
+    if (typeof window !== "undefined") {
+      window.history.replaceState(null, "", "/");
+    }
+
+    const resetToDefault = () => {
+      setLocationName(DEFAULT_LOCATION_NAME);
+      setCenter(DEFAULT_CENTER);
+      setReadyToFetch(true);
+    };
+
+    if (typeof navigator !== "undefined" && navigator.permissions?.query) {
+      navigator.permissions
+        .query({ name: "geolocation" })
+        .then((status) => {
+          if (status.state === "granted") {
+            requestCurrentLocation(true);
+          } else {
+            resetToDefault();
+          }
+        })
+        .catch(() => {
+          resetToDefault();
+        });
+    } else {
+      resetToDefault();
+    }
+  }, [requestCurrentLocation]);
+
   const radiusLabel = formatRadiusLabel(radiusMeters);
 
   return (
@@ -759,6 +832,7 @@ export function HomePageClient({
       <Header
         activeTab={activeTab}
         onTabChange={setActiveTab}
+        onLogoClick={handleResetApp}
         radiusMeters={radiusMeters}
         dataSource={report?.dataSource}
         fallbackReason={report?.fallbackReason}
@@ -766,12 +840,16 @@ export function HomePageClient({
 
       {activeTab === "nightRoute" ? (
         <NightRouteView
-          initialOrigin={initialState.routeOrigin ?? null}
-          initialDestination={initialState.routeDestination ?? null}
+          key={`route-${resetNonce}`}
+          initialOrigin={resetNonce > 0 ? null : (initialState.routeOrigin ?? null)}
+          initialDestination={
+            resetNonce > 0 ? null : (initialState.routeDestination ?? null)
+          }
           onSyncRouteUrl={handleSyncRouteUrl}
         />
       ) : activeTab === "compare" ? (
         <NeighborhoodCompareView
+          key={`compare-${resetNonce}`}
           currentMapLocation={{
             name: report?.locationName ?? locationName ?? "현재 지도 위치",
             lat: center.lat,
@@ -823,6 +901,7 @@ export function HomePageClient({
             <div className="pointer-events-none absolute top-3 left-3 right-3 z-[400] max-w-lg sm:top-4 sm:left-4">
               <div className="pointer-events-auto space-y-1.5">
                 <SearchBar
+                  key={`search-${resetNonce}`}
                   onSelectLocation={handleSelectLocation}
                   onRequestCurrentLocation={() => requestCurrentLocation(false)}
                   isLocating={isLocating}
@@ -935,6 +1014,7 @@ export function HomePageClient({
             <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-[400] sm:right-auto sm:bottom-4 sm:left-4">
               <div className="pointer-events-auto">
                 <MapLegend
+                  key={`legend-${resetNonce}`}
                   visibility={visibility}
                   onToggleCategory={handleToggleCategory}
                   wmsVisibility={wmsVisibility}
@@ -962,6 +1042,7 @@ export function HomePageClient({
           {/* 우측 안전 분석 패널 (모바일: 하단 접이식 바텀시트) */}
           <div className="shrink-0 lg:min-h-0">
             <SafetyScorePanel
+              key={`panel-${resetNonce}`}
               report={report}
               isLoading={isLoading}
               error={error}
