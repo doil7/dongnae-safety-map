@@ -86,7 +86,7 @@ export function HomePageClient({
 }: {
   initialState: InitialRouteState;
 }) {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   const [activeTab, setActiveTab] = useState<AppTab>(initialState.tab);
   const [center, setCenter] = useState<LatLng>(
     initialState.center ?? DEFAULT_CENTER
@@ -184,6 +184,7 @@ export function HomePageClient({
   const didMountIntroRef = useRef(false);
   // 로고 클릭 시 SPA 리셋용 키 (SearchBar / MapLegend / SafetyScorePanel / NightRouteView)
   const [resetNonce, setResetNonce] = useState<number>(0);
+  const [resetToast, setResetToast] = useState<boolean>(false);
   const skipUrlSyncOnceRef = useRef<boolean>(false);
 
   // 관심 동네 즐겨찾기 (최대 5개, localStorage)
@@ -809,6 +810,8 @@ export function HomePageClient({
     setLocationAccuracy(null);
     setFavoriteLimitMsg(null);
     setResetNonce((n) => n + 1);
+    setResetToast(true);
+    window.setTimeout(() => setResetToast(false), 1500);
 
     if (typeof window !== "undefined") {
       window.history.replaceState(null, "", "/");
@@ -907,6 +910,7 @@ export function HomePageClient({
                 locationName={report?.locationName ?? locationName}
                 policePlaces={showPoliceLayer ? policePlaces : []}
                 conveniencePlaces={showConvenienceLayer ? conveniencePlaces : []}
+                resetTick={resetNonce}
               />
             </div>
 
@@ -1090,6 +1094,22 @@ export function HomePageClient({
       )}
 
       <IntroModal isOpen={introModalOpen} onClose={handleCloseIntroModal} />
+
+      {resetToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none fixed top-[68px] left-1/2 z-[1500] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#111827]/90 px-3.5 py-1.5 text-xs font-semibold text-white shadow-lg"
+        >
+          {lang === "en"
+            ? "Reset to default"
+            : lang === "ja"
+              ? "初期化しました"
+              : lang === "zh"
+                ? "已重置"
+                : "초기화되었습니다"}
+        </div>
+      )}
     </div>
   );
 }

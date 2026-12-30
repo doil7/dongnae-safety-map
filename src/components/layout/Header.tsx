@@ -65,9 +65,12 @@ export function Header({ activeTab, onTabChange, onLogoClick }: HeaderProps) {
         {/* 좌측 심볼 + 텍스트 로고 (클릭 시 앱 상태 초기화) */}
         <button
           type="button"
-          onClick={onLogoClick ?? (() => onTabChange("score"))}
+          onClick={() => {
+            setLangOpen(false);
+            (onLogoClick ?? (() => onTabChange("score")))();
+          }}
           aria-label="동네 안전 지도 초기화"
-          className="inline-flex min-w-0 shrink cursor-pointer items-center gap-1 whitespace-nowrap text-[13px] font-bold tracking-tight text-[#111827] transition-opacity active:opacity-75 sm:gap-1.5 sm:text-lg"
+          className="relative z-10 inline-flex min-h-[44px] min-w-0 shrink cursor-pointer touch-manipulation select-none items-center gap-1.5 whitespace-nowrap text-[13px] font-bold tracking-tight text-[#111827] transition-opacity active:opacity-60 sm:text-lg"
         >
           <ShieldCheck
             className="h-[18px] w-[18px] shrink-0 text-[#2563EB] sm:h-5 sm:w-5"

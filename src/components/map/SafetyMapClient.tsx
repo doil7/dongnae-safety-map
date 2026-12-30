@@ -58,6 +58,7 @@ interface SafetyMapClientProps {
   locationName?: string;
   policePlaces?: SafePlaceItem[];
   conveniencePlaces?: SafePlaceItem[];
+  resetTick?: number;
 }
 
 interface FacilityCluster {
@@ -68,21 +69,33 @@ interface FacilityCluster {
   items: SafetyFeature[];
 }
 
-function MapRecenter({ center }: { center: LatLng }) {
+function MapRecenter({
+  center,
+  resetTick = 0,
+}: {
+  center: LatLng;
+  resetTick?: number;
+}) {
   const map = useMap();
   useEffect(() => {
-    const targetZoom = Math.max(map.getZoom(), 15);
+    const targetZoom = resetTick > 0 ? 15 : Math.max(map.getZoom(), 15);
     const isMobile = typeof window !== "undefined" && window.innerWidth < 1024;
     if (isMobile) {
-      // 모바일 하단 바텀시트를 감안해 핀이 시트 위로 보이도록 약 60px 위로 오프셋
+      // 모바일 하단 바텀시트를 감안해 핀이 시트 위로 보이도록 약 50px 위로 오프셋
       const pt = map.project([center.lat, center.lng], targetZoom);
       pt.y += 50;
       const offsetCenter = map.unproject(pt, targetZoom);
-      map.flyTo(offsetCenter, targetZoom, { duration: 0.55 });
+      if (resetTick > 0) {
+        map.setView(offsetCenter, 15, { animate: true });
+      } else {
+        map.flyTo(offsetCenter, targetZoom, { duration: 0.55 });
+      }
+    } else if (resetTick > 0) {
+      map.setView([center.lat, center.lng], 15, { animate: true });
     } else {
       map.flyTo([center.lat, center.lng], targetZoom, { duration: 0.65 });
     }
-  }, [center.lat, center.lng, map]);
+  }, [center.lat, center.lng, resetTick, map]);
   return null;
 }
 
@@ -207,6 +220,7 @@ export function SafetyMapClient({
   locationName,
   policePlaces = [],
   conveniencePlaces = [],
+  resetTick = 0,
 }: SafetyMapClientProps) {
   const [zoom, setZoom] = useState<number>(15);
   const wmsErrorLoggedRef = useRef<Partial<Record<WmsLayerKey, boolean>>>({});
@@ -503,7 +517,7 @@ export function SafetyMapClient({
         })}
       </Pane>
 
-      <MapRecenter center={center} />
+      <MapRecenter center={center} resetTick={resetTick} />
       <MapAutoResize />
       <MapEventBridge onMapClick={onMapClick} onZoomChange={setZoom} />
 

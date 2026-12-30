@@ -57,6 +57,7 @@ interface SafetyMapWrapperProps {
   locationName?: string;
   policePlaces?: SafePlaceItem[];
   conveniencePlaces?: SafePlaceItem[];
+  resetTick?: number;
 }
 
 export function SafetyMapWrapper(props: SafetyMapWrapperProps) {
