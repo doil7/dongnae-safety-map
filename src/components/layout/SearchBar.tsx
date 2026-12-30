@@ -28,6 +28,8 @@ interface SearchBarProps {
   isLocating?: boolean;
   /** 위치 권한/탐색 오류 안내 */
   locationError?: string | null;
+  /** 위치 오류 배너 닫기 콜백 */
+  onClearLocationError?: () => void;
   /** 현재 선택된 지역명 */
   currentLocationName?: string;
   /** 저장된 관심 동네 즐겨찾기 (최대 5개) */
@@ -44,6 +46,7 @@ export function SearchBar({
   onRequestCurrentLocation,
   isLocating = false,
   locationError = null,
+  onClearLocationError,
   currentLocationName,
   favorites = [],
   onDeleteFavorite,
@@ -75,12 +78,22 @@ export function SearchBar({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
+  // 위치 오류 배너 6초 후 자동 해제
+  useEffect(() => {
+    if (!locationError || !onClearLocationError) return;
+    const timer = window.setTimeout(() => {
+      onClearLocationError();
+    }, 6000);
+    return () => window.clearTimeout(timer);
+  }, [locationError, onClearLocationError]);
+
   // 검색 결과 확정 시 위치 이동 + 최근 검색 기록 저장
   const commitSearchedLocation = (item: {
     name: string;
     lat: number;
     lng: number;
   }) => {
+    onClearLocationError?.();
     setRecentRegions((prev) => upsertRecentRegion(prev, item));
     onSelectLocation({ lat: item.lat, lng: item.lng, name: item.name });
     setQuery(item.name);
@@ -148,7 +161,7 @@ export function SearchBar({
             if (results.length > 0) setIsOpen(true);
           }}
           placeholder={t.search.placeholder}
-          className="h-11 w-full bg-transparent px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
+          className="h-11 w-full bg-transparent px-3 text-base text-slate-900 placeholder:text-slate-400 focus:outline-none sm:text-sm"
         />
         {query && (
           <button
@@ -274,7 +287,10 @@ export function SearchBar({
             <button
               key={`preset-${preset.name}`}
               type="button"
-              onClick={() => onSelectLocation(preset)}
+              onClick={() => {
+                onClearLocationError?.();
+                onSelectLocation(preset);
+              }}
               className="shrink-0 whitespace-nowrap rounded-full border border-slate-200 bg-white/95 px-2.5 py-1 text-xs font-medium text-slate-700 shadow-sm transition hover:border-slate-400 hover:bg-white"
             >
               {t.presets[preset.name] ?? preset.name}
@@ -319,8 +335,18 @@ export function SearchBar({
       </div>
 
       {locationError && (
-        <div className="inline-flex items-center rounded-xl border border-amber-200 bg-amber-50/95 px-2.5 py-1 text-[11px] font-medium text-amber-800 shadow-sm backdrop-blur">
-          {locationError}
+        <div className="inline-flex max-w-full items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/95 px-2.5 py-1.5 text-[11px] font-medium leading-snug text-amber-800 shadow-sm backdrop-blur">
+          <span className="break-keep">{locationError}</span>
+          {onClearLocationError && (
+            <button
+              type="button"
+              onClick={onClearLocationError}
+              aria-label="Close"
+              className="-mr-0.5 shrink-0 rounded p-0.5 text-amber-600 hover:bg-amber-100 hover:text-amber-900"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       )}
     </div>

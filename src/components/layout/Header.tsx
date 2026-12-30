@@ -113,7 +113,7 @@ export function Header({ activeTab, onTabChange, onLogoClick }: HeaderProps) {
               type="button"
               onClick={() => setLangOpen((v) => !v)}
               aria-label="Select language"
-              className="inline-flex min-h-[32px] items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-[11px] font-semibold text-[#111827] transition hover:bg-slate-50 sm:min-h-[34px] sm:px-2 sm:text-xs"
+              className="inline-flex min-h-[40px] items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-[#111827] transition hover:bg-slate-50 sm:min-h-[36px] sm:text-xs"
             >
               <Globe className="h-3.5 w-3.5 text-[#4B5563]" />
               <span>{currentLangObj.shortLabel}</span>

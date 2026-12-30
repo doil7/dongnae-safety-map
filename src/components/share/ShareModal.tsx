@@ -129,11 +129,16 @@ export function ShareModal({
 
   useEffect(() => {
     if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
   }, [isOpen, onClose]);
 
   if (!isOpen || !mounted) return null;
@@ -174,31 +179,24 @@ export function ShareModal({
     }
   };
 
-  const handleKakaoShare = async () => {
-    try {
-      await navigator.clipboard.writeText(fullWithUrl);
-    } catch {
-      // 무시
-    }
+  const handleKakaoShare = () => {
+    // iOS Safari 사용자 제스처 만료 방지: navigator.share 지원 시 await 없이 즉시 호출
     if (canNativeShare) {
-      await handleNativeShare();
-    } else {
-      showToast(c.kakaoToast);
+      void handleNativeShare();
+      return;
     }
+    void navigator.clipboard?.writeText(fullWithUrl).catch(() => {});
+    showToast(c.kakaoToast);
   };
 
-  const handleInstagramShare = async () => {
-    try {
-      await navigator.clipboard.writeText(fullWithUrl);
-    } catch {
-      // 무시
-    }
+  const handleInstagramShare = () => {
     if (canNativeShare) {
-      await handleNativeShare();
-    } else {
-      showToast(c.instaToast);
-      window.open("https://www.instagram.com/", "_blank", "noopener,noreferrer");
+      void handleNativeShare();
+      return;
     }
+    void navigator.clipboard?.writeText(fullWithUrl).catch(() => {});
+    showToast(c.instaToast);
+    window.open("https://www.instagram.com/", "_blank", "noopener,noreferrer");
   };
 
   const xUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(fullText)}&url=${encodeURIComponent(url)}`;

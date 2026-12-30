@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useI18n } from "@/components/providers/LanguageProvider";
 import { CompareMiniMapWrapper } from "@/components/compare/CompareMiniMapWrapper";
 import {
@@ -25,7 +26,12 @@ import {
 } from "@/components/compare/CompareRadarChart";
 import type { FavoritePlace } from "@/lib/favorites";
 import { buildLocalizedSummary } from "@/lib/i18n";
-import { EXTRA_DICT, SHARE_LABEL, localizePlaceName } from "@/lib/i18nExtra";
+import {
+  EXTRA_DICT,
+  IOS_COPY,
+  SHARE_LABEL,
+  localizePlaceName,
+} from "@/lib/i18nExtra";
 import { ShareModal } from "@/components/share/ShareModal";
 import { josaIGa, splitMyLocationPrefix } from "@/lib/korean";
 import { formatRadiusLabel } from "@/lib/safety/scoring";
@@ -303,7 +309,7 @@ function LocationPickerCard({
               window.setTimeout(() => setIsOpen(false), 150);
             }}
             placeholder={t.compare.searchPlaceholder}
-            className="h-9 w-full rounded-lg border border-slate-200 bg-[#F9FAFB] pr-3 pl-9 text-sm text-[#111827] focus:border-[#2563EB] focus:bg-white focus:outline-none"
+            className="h-10 w-full rounded-lg border border-slate-200 bg-[#F9FAFB] pr-3 pl-9 text-base text-[#111827] focus:border-[#2563EB] focus:bg-white focus:outline-none sm:h-9 sm:text-sm"
           />
         </div>
         <button
@@ -392,6 +398,20 @@ export function NeighborhoodCompareView({
   const [shareOpen, setShareOpen] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [modalMounted, setModalMounted] = useState(false);
+
+  useEffect(() => {
+    setModalMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!previewUrl) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [previewUrl]);
   const [hoveredRowTip, setHoveredRowTip] = useState<string | null>(null);
 
   // 4대 범죄 유형 비교 (접힘 기본, 개별 스트리밍 호출)
@@ -1574,46 +1594,57 @@ export function NeighborhoodCompareView({
         </section>
       )}
 
-      {/* 비교 카드 PNG 미리보기 모달 */}
-      {previewUrl && (
-        <div
-          className="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs"
-          onClick={() => setPreviewUrl(null)}
-        >
+      {/* 비교 카드 PNG 미리보기 모달 (createPortal + z-[2000]) */}
+      {previewUrl &&
+        modalMounted &&
+        createPortal(
           <div
-            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-[2000] flex items-end justify-center bg-black/50 p-0 backdrop-blur-xs sm:items-center sm:p-4"
+            onClick={() => setPreviewUrl(null)}
+            onTouchStart={(e) => e.stopPropagation()}
+            onTouchMove={(e) => e.stopPropagation()}
+            onTouchEnd={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+            onWheel={(e) => e.stopPropagation()}
           >
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900">
-                {tx.previewTitle}
-              </h3>
+            <div
+              className="max-h-[88dvh] w-full touch-auto overflow-y-auto overscroll-contain rounded-t-2xl border border-slate-200 bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl sm:max-w-md sm:rounded-2xl sm:pb-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="text-sm font-bold text-slate-900">
+                  {tx.previewTitle}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setPreviewUrl(null)}
+                  className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+                <img
+                  src={previewUrl}
+                  alt={tx.previewTitle}
+                  className="max-h-[60dvh] w-full object-contain"
+                />
+              </div>
+              <p className="mt-2 break-keep text-center text-[11px] text-[#6B7280]">
+                {IOS_COPY[lang].longPressSaveHint}
+              </p>
               <button
                 type="button"
-                onClick={() => setPreviewUrl(null)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+                onClick={handleDownloadPng}
+                className="mt-3 flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#2563EB] px-3 py-2.5 text-xs font-semibold text-white hover:bg-blue-700"
               >
-                <X className="h-4 w-4" />
+                <Download className="h-4 w-4" />
+                <span>{tx.downloadPng}</span>
               </button>
             </div>
-            <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
-              <img
-                src={previewUrl}
-                alt="동네 비교 카드 미리보기"
-                className="max-h-[60vh] w-full object-contain"
-              />
-            </div>
-            <button
-              type="button"
-              onClick={handleDownloadPng}
-              className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2.5 text-xs font-semibold text-white hover:bg-slate-700"
-            >
-              <Download className="h-4 w-4" />
-              <span>{tx.downloadPng}</span>
-            </button>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
       {locationA && locationB && (
         <ShareModal
           isOpen={shareOpen}

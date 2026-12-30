@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import { useI18n } from "@/components/providers/LanguageProvider";
 import { ShareModal } from "@/components/share/ShareModal";
 import { buildLocalizedSummary } from "@/lib/i18n";
-import { SHARE_LABEL, localizePlaceName } from "@/lib/i18nExtra";
+import { IOS_COPY, SHARE_LABEL, localizePlaceName } from "@/lib/i18nExtra";
 import { formatRadiusLabel } from "@/lib/safety/scoring";
 import {
   buildSingleShareUrl,
@@ -38,6 +38,15 @@ export function ReportShareSlot({
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  useEffect(() => {
+    if (!previewUrl) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [previewUrl]);
 
   const handleCopySummary = async () => {
     const title = report.locationName ?? "선택한 지역";
@@ -115,10 +124,10 @@ export function ReportShareSlot({
         );
         return;
       }
-      const res = await fetch(previewUrl);
-      const blob = await res.blob();
+      // iOS Safari 사용자 제스처 만료 방지: ClipboardItem에 Promise<Blob>을 동기적으로 전달
+      const blobPromise = fetch(previewUrl).then((r) => r.blob());
       await navigator.clipboard.write([
-        new ClipboardItem({ "image/png": blob }),
+        new ClipboardItem({ "image/png": blobPromise }),
       ]);
       setCopiedImage(true);
       setTimeout(() => setCopiedImage(false), 2000);
@@ -206,9 +215,13 @@ export function ReportShareSlot({
                 <img
                   src={previewUrl}
                   alt={t.share.previewTitle}
-                  className="max-h-[60vh] w-full object-contain"
+                  className="max-h-[60dvh] w-full object-contain"
                 />
               </div>
+
+              <p className="mt-2 break-keep text-center text-[11px] text-[#6B7280]">
+                {IOS_COPY[lang].longPressSaveHint}
+              </p>
 
               {imageCopyHint && (
                 <p className="mt-2 text-[11px] text-[#D97706]">

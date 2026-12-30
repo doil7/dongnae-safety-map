@@ -154,7 +154,7 @@ function PointSearchBox({
           }}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={placeholder}
-          className="w-full bg-transparent text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none sm:text-sm"
+          className="w-full bg-transparent text-base text-slate-900 placeholder:text-slate-400 focus:outline-none sm:text-sm"
         />
         <button
           type="submit"
@@ -226,7 +226,7 @@ function PointSearchBox({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={placeholder}
-              className="h-9 flex-1 rounded-lg bg-slate-100 px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
+              className="h-10 flex-1 rounded-lg bg-slate-100 px-3 text-base text-slate-900 placeholder:text-slate-400 focus:outline-none sm:text-sm"
             />
             <button
               type="submit"

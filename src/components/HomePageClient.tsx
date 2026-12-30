@@ -16,6 +16,7 @@ import { SafetyMapWrapper } from "@/components/map/SafetyMapWrapper";
 import { SafetyScorePanel } from "@/components/report/SafetyScorePanel";
 import { NightRouteView } from "@/components/route/NightRouteView";
 import { useI18n } from "@/components/providers/LanguageProvider";
+import { IOS_COPY } from "@/lib/i18nExtra";
 import {
   isSamePlace,
   loadFavoritePlaces,
@@ -504,9 +505,16 @@ export function HomePageClient({
             return;
           }
           if (err.code === err.PERMISSION_DENIED) {
-            setLocationError(
-              "브라우저 주소창 설정에서 위치 권한을 허용해 주세요."
-            );
+            const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
+            const isInApp =
+              /Instagram|KAKAOTALK|FBAN|FBAV|Line|NAVER|Threads/i.test(ua);
+            const isIOS = /iPhone|iPad|iPod/i.test(ua);
+            const msg = isInApp
+              ? IOS_COPY[lang].geoInApp
+              : isIOS
+                ? IOS_COPY[lang].geoIosSafari
+                : IOS_COPY[lang].geoDefault;
+            setLocationError(msg);
           } else if (err.code === err.TIMEOUT) {
             setLocationError("현재 위치를 찾는 시간이 초과되었습니다.");
           } else {
@@ -526,7 +534,7 @@ export function HomePageClient({
             }
       );
     },
-    [resolveDongName]
+    [resolveDongName, lang]
   );
 
   const handleSyncRouteUrl = useCallback(
@@ -930,6 +938,7 @@ export function HomePageClient({
                   onRequestCurrentLocation={() => requestCurrentLocation(false)}
                   isLocating={isLocating}
                   locationError={locationError}
+                  onClearLocationError={() => setLocationError(null)}
                   currentLocationName={report?.locationName ?? locationName}
                   favorites={favorites}
                   onDeleteFavorite={handleDeleteFavorite}

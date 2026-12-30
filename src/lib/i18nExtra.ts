@@ -84,6 +84,52 @@ export const SHARE_LABEL: Record<Lang, string> = {
   zh: "分享",
 };
 
+export const IOS_COPY: Record<
+  Lang,
+  {
+    longPressSaveHint: string;
+    geoInApp: string;
+    geoIosSafari: string;
+    geoDefault: string;
+  }
+> = {
+  ko: {
+    longPressSaveHint:
+      "저장이 안 될 때는 이미지를 길게 눌러 사진 앱에 저장해 주세요.",
+    geoInApp:
+      "인앱 브라우저에서는 위치 권한이 제한될 수 있어요. 우측 상단 ⋯ → 외부 브라우저(Safari/Chrome)로 열거나 동네를 검색해 주세요.",
+    geoIosSafari:
+      "아이폰 설정 → 개인정보 보호 및 보안 → 위치 서비스 → Safari에서 위치 권한을 허용해 주세요.",
+    geoDefault: "브라우저 주소창 설정에서 위치 권한을 허용해 주세요.",
+  },
+  en: {
+    longPressSaveHint:
+      "If download does not start, long-press the image to save it to Photos.",
+    geoInApp:
+      "Location permission may be restricted in this in-app browser. Open in Safari/Chrome or search an area manually.",
+    geoIosSafari:
+      "Please allow location access in iPhone Settings → Privacy & Security → Location Services → Safari.",
+    geoDefault: "Please allow location permission in your browser settings.",
+  },
+  ja: {
+    longPressSaveHint:
+      "保存できない場合は、画像を長押しして写真アプリに保存してください。",
+    geoInApp:
+      "アプリ内ブラウザでは位置情報が制限される場合があります。Safari/Chromeで開くか、地域を検索してください。",
+    geoIosSafari:
+      "iPhoneの設定 → プライバシーとセキュリティ → 位置情報サービス → Safari で許可してください。",
+    geoDefault: "ブラウザのアドレスバー設定から位置情報を許可してください。",
+  },
+  zh: {
+    longPressSaveHint: "若无法直接下载，请长按图片保存到相册。",
+    geoInApp:
+      "应用内浏览器可能限制定位权限。请在 Safari/Chrome 中打开，或手动搜索区域。",
+    geoIosSafari:
+      "请在 iPhone 设置 → 隐私与安全性 → 定位服务 → Safari 中允许定位权限。",
+    geoDefault: "请在浏览器地址栏设置中允许定位权限。",
+  },
+};
+
 const KNOWN_PLACE_MAP: Record<string, Record<Lang, string>> = {
   강남역: { ko: "강남역", en: "Gangnam Stn", ja: "江南駅", zh: "江南站" },
   홍대입구역: { ko: "홍대입구역", en: "Hongdae Stn", ja: "弘大入口駅", zh: "弘大入口站" },
