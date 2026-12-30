@@ -172,7 +172,7 @@ export function MetricBreakdown({
                           </span>
                         </span>
                         <span className="text-[11px] font-medium tabular-nums text-[#6B7280]">
-                          {metric.penalty.toFixed(1)}점
+                          {t.panel.points(metric.penalty.toFixed(1))}
                         </span>
                       </div>
                       <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/70">
@@ -189,7 +189,7 @@ export function MetricBreakdown({
                         </span>
                         {metric.avgGrade > 0 && (
                           <span className="tabular-nums text-[#6B7280]">
-                            평균 {metric.avgGrade}등급
+                            {t.panel.avgGrade(metric.avgGrade)}
                           </span>
                         )}
                       </div>

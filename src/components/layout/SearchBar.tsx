@@ -201,7 +201,7 @@ export function SearchBar({
                         </span>
                         {item.source === "kakao" && (
                           <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
-                            카카오
+                            {t.search.kakaoBadge}
                           </span>
                         )}
                         {item.source === "preset" && (
@@ -223,7 +223,7 @@ export function SearchBar({
       )}
 
       {/* 내 위치 버튼 + 관심 동네 즐겨찾기 + 최근 검색 / 인기 지역 프리셋 */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <button
           type="button"
           onClick={onRequestCurrentLocation}

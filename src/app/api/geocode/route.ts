@@ -184,9 +184,11 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ results: [] as GeocodeResult[], provider: "none" });
   }
 
+  const hasHangul = /[\uAC00-\uD7A3\u1100-\u11FF\u3130-\u318F]/.test(query);
   const hasNonHangul = /[^\uAC00-\uD7A3\u1100-\u11FF\u3130-\u318F\s0-9.,-]/.test(
     query
   );
+  const preferNominatim = !hasHangul && hasNonHangul;
 
   const normalizedQuery = query.toLowerCase();
   const kakaoKey = process.env.KAKAO_REST_API_KEY?.trim();
@@ -208,18 +210,27 @@ export async function GET(request: NextRequest) {
   let primaryMatches: GeocodeResult[] = [];
   let provider: "kakao" | "nominatim" | "preset" = "preset";
 
-  if (kakaoKey) {
-    primaryMatches = await searchKakaoLocal(query, kakaoKey);
-    if (primaryMatches.length > 0) {
-      provider = "kakao";
-    }
-  }
-
-  // 카카오 키가 없거나 검색 결과가 비어있을 때(특히 비한글 외국어 검색어) Nominatim 폴백
-  if (primaryMatches.length === 0 || (hasNonHangul && primaryMatches.length === 0)) {
+  if (preferNominatim) {
+    // 영문/일본어/중국어 등 비한글 검색어는 Nominatim을 우선 조회
     primaryMatches = await searchNominatim(query, lang);
     if (primaryMatches.length > 0) {
       provider = "nominatim";
+    } else if (kakaoKey) {
+      primaryMatches = await searchKakaoLocal(query, kakaoKey);
+      if (primaryMatches.length > 0) provider = "kakao";
+    }
+  } else {
+    if (kakaoKey) {
+      primaryMatches = await searchKakaoLocal(query, kakaoKey);
+      if (primaryMatches.length > 0) {
+        provider = "kakao";
+      }
+    }
+    if (primaryMatches.length === 0) {
+      primaryMatches = await searchNominatim(query, lang);
+      if (primaryMatches.length > 0) {
+        provider = "nominatim";
+      }
     }
   }
 

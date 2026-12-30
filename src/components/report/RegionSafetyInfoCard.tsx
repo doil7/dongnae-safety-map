@@ -2,6 +2,7 @@
 
 import { ExternalLink, Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useI18n } from "@/components/providers/LanguageProvider";
 import type { LatLng } from "@/types/safety";
 
 interface RegionCrimeStatItem {
@@ -41,6 +42,7 @@ export function RegionSafetyInfoCard({
   center,
   regionHint,
 }: RegionSafetyInfoCardProps) {
+  const { t } = useI18n();
   const [data, setData] = useState<RegionCrimeStatsResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const lastRegionKeyRef = useRef<string>("");
@@ -105,11 +107,11 @@ export function RegionSafetyInfoCard({
     <section className="space-y-3">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-xs font-bold text-[#111827]">
-          관할 시·군·구 연간 범죄 통계
+          {t.regionStats.title}
         </h3>
         {stats && (
           <span className="text-[11px] font-medium text-[#6B7280]">
-            {stats.regionKey} · {stats.year}년
+            {stats.regionKey} · {stats.year}
           </span>
         )}
       </div>
@@ -117,7 +119,7 @@ export function RegionSafetyInfoCard({
       {isLoading && !stats ? (
         <div className="flex items-center gap-1.5 py-2 text-[11px] text-[#6B7280]">
           <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          통계 불러오는 중...
+          {t.regionStats.loading}
         </div>
       ) : stats ? (
         <div className="space-y-3">
@@ -125,28 +127,32 @@ export function RegionSafetyInfoCard({
             <div className="flex items-baseline justify-between gap-2 border-b border-slate-100 pb-2.5">
               <div>
                 <p className="text-[11px] text-[#6B7280]">
-                  인구 1만 명당 ·{" "}
+                  {t.regionStats.per10kLabel}
                   {stats.vsMedianRatio !== null
-                    ? `전국 중앙값의 ${stats.vsMedianRatio}배`
+                    ? ` · ${t.regionStats.vsMedian(stats.vsMedianRatio)}`
                     : ""}
                 </p>
                 <p className="mt-0.5 text-[10px] tabular-nums text-[#6B7280]">
-                  총 {stats.total.toLocaleString()}건 · 인구{" "}
-                  {stats.population.toLocaleString()}명
+                  {t.regionStats.totalPop(
+                    stats.total.toLocaleString(),
+                    stats.population.toLocaleString()
+                  )}
                 </p>
               </div>
               <span className="text-xl font-bold tabular-nums text-[#111827]">
                 {stats.per10kTotal.toFixed(1)}
                 <span className="ml-0.5 text-xs font-medium text-[#6B7280]">
-                  건
+                  {t.regionStats.unitCase}
                 </span>
               </span>
             </div>
           ) : (
             <div className="flex items-baseline justify-between border-b border-slate-100 pb-2.5">
-              <span className="text-xs text-[#6B7280]">전체 발생 건수</span>
+              <span className="text-xs text-[#6B7280]">
+                {t.regionStats.totalOnly}
+              </span>
               <span className="text-lg font-bold tabular-nums text-[#111827]">
-                {stats.total.toLocaleString()}건
+                {stats.total.toLocaleString()} {t.regionStats.unitCase}
               </span>
             </div>
           )}
@@ -155,21 +161,23 @@ export function RegionSafetyInfoCard({
             {stats.majorCategories.map((item) => (
               <div key={item.name} className="space-y-1">
                 <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-[#4B5563]">{item.name}</span>
+                  <span className="text-[#4B5563]">
+                    {t.regionStats.categories[item.name] ?? item.name}
+                  </span>
                   <span className="tabular-nums text-[#6B7280]">
                     {item.per10k !== undefined ? (
                       <>
                         <strong className="font-semibold text-[#111827]">
                           {item.per10k.toFixed(1)}
                         </strong>
-                        건/만명{" "}
+                        {t.regionStats.unitPer10k}{" "}
                         <span className="text-[10px]">
-                          ({item.count.toLocaleString()}건)
+                          ({item.count.toLocaleString()})
                         </span>
                       </>
                     ) : (
                       <strong className="font-semibold text-[#111827]">
-                        {item.count.toLocaleString()}건
+                        {item.count.toLocaleString()} {t.regionStats.unitCase}
                       </strong>
                     )}
                   </span>
@@ -185,25 +193,21 @@ export function RegionSafetyInfoCard({
           </div>
         </div>
       ) : (
-        <p className="text-[11px] text-[#6B7280]">
-          해당 지역의 시·군·구 통계 항목을 찾지 못했습니다.
-        </p>
+        <p className="text-[11px] text-[#6B7280]">{t.regionStats.empty}</p>
       )}
 
       <a
         href="https://www.sexoffender.go.kr"
         target="_blank"
         rel="noopener noreferrer"
-        className="flex w-full items-center justify-between border border-slate-200 bg-[#F9FAFB] px-3 py-2 text-xs font-medium text-[#111827] rounded-lg transition hover:bg-slate-100"
+        className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-[#F9FAFB] px-3 py-2 text-xs font-medium text-[#111827] transition hover:bg-slate-100"
       >
-        <span>성범죄자 알림e 공식 조회</span>
+        <span>{t.regionStats.sexOffenderLink}</span>
         <ExternalLink className="h-3.5 w-3.5 text-[#6B7280]" />
       </a>
 
       <p className="text-[11px] leading-relaxed text-[#6B7280]">
-        출처: 경찰청(2025)·행안부(2025.12) · 생활안전지도(공공누리 4유형) ·
-        도로교통공단 · 주간 유동인구가 많은 도심은 거주인구 대비 높게 나타날 수
-        있습니다.
+        {t.regionStats.sourceNote}
       </p>
     </section>
   );

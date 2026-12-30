@@ -515,7 +515,7 @@ export function HomePageClient({
           ? {
               enableHighAccuracy: false,
               timeout: 5000,
-              maximumAge: 60000,
+              maximumAge: 0,
             }
           : {
               enableHighAccuracy: true,
@@ -968,7 +968,7 @@ export function HomePageClient({
                           : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                       }`}
                     >
-                      {opt.label}
+                      {t.baseMaps[opt.key]}
                     </button>
                   );
                 })}
@@ -976,7 +976,7 @@ export function HomePageClient({
 
               <div className="hidden items-center gap-1.5 rounded-full border border-slate-200 bg-white/95 px-3 py-1.5 text-xs font-medium text-slate-600 shadow-sm backdrop-blur xl:flex">
                 <MousePointerClick className="h-3.5 w-3.5 text-sky-600" />
-                <span>지도를 클릭해 반경 {radiusLabel} 분석</span>
+                <span>{t.baseMaps.clickMapHint(radiusLabel)}</span>
               </div>
             </div>
 
@@ -1003,7 +1003,7 @@ export function HomePageClient({
                               : "text-slate-700 hover:bg-slate-100"
                           }`}
                         >
-                          {opt.label}
+                          {t.baseMaps[opt.key]}
                         </button>
                       );
                     })}
@@ -1015,9 +1015,7 @@ export function HomePageClient({
                   className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/90 bg-white/95 px-3 py-2 text-xs font-bold text-slate-800 shadow-[0_2px_8px_rgba(15,23,42,0.08)] backdrop-blur"
                 >
                   <span>
-                    지도:{" "}
-                    {BASE_MAP_OPTIONS.find((o) => o.key === baseMap)?.label ??
-                      "OSM"}
+                    {t.baseMaps.mobilePrefix}: {t.baseMaps[baseMap]}
                   </span>
                 </button>
               </div>

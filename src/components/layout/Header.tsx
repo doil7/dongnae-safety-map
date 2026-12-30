@@ -60,7 +60,7 @@ export function Header({ activeTab, onTabChange, onLogoClick }: HeaderProps) {
     SUPPORTED_LANGS.find((l) => l.code === lang) ?? SUPPORTED_LANGS[0];
 
   return (
-    <header className="sticky top-0 z-30 h-14 border-b border-slate-200 bg-white">
+    <header className="sticky top-0 z-[1200] h-14 border-b border-slate-200 bg-white">
       <div className="mx-auto flex h-full max-w-[1600px] items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6">
         {/* 좌측 심볼 + 텍스트 로고 (클릭 시 앱 상태 초기화) */}
         <button
@@ -114,7 +114,7 @@ export function Header({ activeTab, onTabChange, onLogoClick }: HeaderProps) {
             </button>
 
             {langOpen && (
-              <div className="absolute right-0 top-full z-[600] mt-1.5 w-32 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
+              <div className="absolute right-0 top-full z-[1300] mt-1.5 w-32 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
                 {SUPPORTED_LANGS.map((item) => {
                   const active = item.code === lang;
                   return (

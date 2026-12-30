@@ -449,8 +449,7 @@ export function SafetyScorePanel({
 
           {locationAccuracy && locationAccuracy > 100 && (
             <p className="mt-2.5 rounded-lg bg-[#F9FAFB] px-2.5 py-1.5 text-[11px] text-[#D97706]">
-              현재 위치 오차가 약 {Math.round(locationAccuracy)}m로 큽니다
-              (실내/Wi-Fi 환경). 지도에서 직접 찍어 보정하세요.
+              {t.panel.highAccuracyWarning(Math.round(locationAccuracy))}
             </p>
           )}
         </div>

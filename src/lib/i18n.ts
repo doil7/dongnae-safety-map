@@ -43,6 +43,30 @@ export interface I18nDict {
     myLocation: string;
     locating: string;
     recentHint: string;
+    kakaoBadge: string;
+  };
+  baseMaps: {
+    base: string;
+    gray: string;
+    midnight: string;
+    satellite: string;
+    osm: string;
+    mobilePrefix: string;
+    clickMapHint: (radius: string) => string;
+  };
+  regionStats: {
+    title: string;
+    loading: string;
+    empty: string;
+    per10kLabel: string;
+    vsMedian: (ratio: number) => string;
+    totalPop: (total: string, pop: string) => string;
+    totalOnly: string;
+    unitCase: string;
+    unitPer10k: string;
+    sexOffenderLink: string;
+    sourceNote: string;
+    categories: Record<string, string>;
   };
   presets: Record<string, string>;
   grades: Record<SafetyGrade, string>;
@@ -76,6 +100,7 @@ export interface I18nDict {
     blindSpotLabel: (level: BlindSpotAnalysis["level"]) => string;
     points: (n: string) => string;
     bonus: (n: string) => string;
+    avgGrade: (g: number) => string;
   };
   share: {
     copySummary: string;
@@ -125,6 +150,13 @@ export interface I18nDict {
     fourCrimeLoad: string;
     fourCrimeClose: string;
     retryShort: string;
+    currentMapLoc: string;
+    myLocation: string;
+    searchPlaceholder: string;
+    searchBtn: string;
+    noResults: string;
+    emptyHint: (radius: string) => string;
+    kakaoBadge: string;
   };
   route: {
     title: string;
@@ -159,6 +191,37 @@ export const DICT: Record<Lang, I18nDict> = {
       myLocation: "내 위치",
       locating: "위치 찾는 중",
       recentHint: "검색한 지역이 최근 7개까지 표시됩니다",
+      kakaoBadge: "카카오",
+    },
+    baseMaps: {
+      base: "일반",
+      gray: "회색",
+      midnight: "야간",
+      satellite: "위성",
+      osm: "OSM",
+      mobilePrefix: "지도",
+      clickMapHint: (r) => `지도를 클릭해 반경 ${r} 분석`,
+    },
+    regionStats: {
+      title: "관할 시·군·구 연간 범죄 통계",
+      loading: "통계 불러오는 중...",
+      empty: "해당 지역의 시·군·구 통계 항목을 찾지 못했습니다.",
+      per10kLabel: "인구 1만 명당",
+      vsMedian: (ratio) => `전국 중앙값의 ${ratio}배`,
+      totalPop: (total, pop) => `총 ${total}건 · 인구 ${pop}명`,
+      totalOnly: "전체 발생 건수",
+      unitCase: "건",
+      unitPer10k: "건/만명",
+      sexOffenderLink: "성범죄자 알림e 공식 조회",
+      sourceNote:
+        "출처: 경찰청(2025)·행안부(2025.12) · 생활안전지도(공공누리 4유형) · 도로교통공단 · 주간 유동인구가 많은 도심은 거주인구 대비 높게 나타날 수 있습니다.",
+      categories: {
+        강력범죄: "강력범죄",
+        절도범죄: "절도범죄",
+        폭력범죄: "폭력범죄",
+        지능범죄: "지능범죄",
+        교통범죄: "교통범죄",
+      },
     },
     presets: {
       강남역: "강남역",
@@ -217,6 +280,7 @@ export const DICT: Record<Lang, I18nDict> = {
             : "방범 커버리지 양호",
       points: (n) => `${n}점`,
       bonus: (n) => `+${n}점`,
+      avgGrade: (g) => `평균 ${g}등급`,
     },
     share: {
       copySummary: "요약 복사",
@@ -266,6 +330,14 @@ export const DICT: Record<Lang, I18nDict> = {
       fourCrimeLoad: "4대 범죄 유형 비교 불러오기",
       fourCrimeClose: "접기",
       retryShort: "실패 · 재시도",
+      currentMapLoc: "현재 지도 위치",
+      myLocation: "내 위치",
+      searchPlaceholder: "예: 강남역, 신림동, 구월동",
+      searchBtn: "검색",
+      noResults: "검색 결과가 없습니다.",
+      emptyHint: (r) =>
+        `비교할 동네 A와 동네 B를 모두 선택하면 반경 ${r} 기준 대시보드가 표시됩니다.`,
+      kakaoBadge: "카카오",
     },
     route: {
       title: "야간 안전 경로",
@@ -298,6 +370,37 @@ export const DICT: Record<Lang, I18nDict> = {
       myLocation: "My Location",
       locating: "Locating...",
       recentHint: "Up to 7 recent searches appear here",
+      kakaoBadge: "Kakao",
+    },
+    baseMaps: {
+      base: "Standard",
+      gray: "Gray",
+      midnight: "Dark",
+      satellite: "Satellite",
+      osm: "OSM",
+      mobilePrefix: "Map",
+      clickMapHint: (r) => `Tap map to analyze ${r} radius`,
+    },
+    regionStats: {
+      title: "District Annual Crime Stats",
+      loading: "Loading stats...",
+      empty: "No district statistics found for this area.",
+      per10kLabel: "Per 10k residents",
+      vsMedian: (ratio) => `${ratio}× national median`,
+      totalPop: (total, pop) => `Total ${total} · Pop ${pop}`,
+      totalOnly: "Total incidents",
+      unitCase: "cases",
+      unitPer10k: "/10k",
+      sexOffenderLink: "Official Sex Offender Registry",
+      sourceNote:
+        "Source: KNPA (2025) · MOIS (2025.12) · SafeMap · KoROAD. Daytime commercial hubs may appear higher per resident.",
+      categories: {
+        강력범죄: "Violent",
+        절도범죄: "Theft",
+        폭력범죄: "Assault",
+        지능범죄: "Fraud/White-collar",
+        교통범죄: "Traffic",
+      },
     },
     presets: {
       강남역: "Gangnam Stn",
@@ -356,6 +459,7 @@ export const DICT: Record<Lang, I18nDict> = {
             : "Coverage Good",
       points: (n) => `${n} pts`,
       bonus: (n) => `+${n} pts`,
+      avgGrade: (g) => `Avg. Grade ${g}`,
     },
     share: {
       copySummary: "Summary",
@@ -405,6 +509,14 @@ export const DICT: Record<Lang, I18nDict> = {
       fourCrimeLoad: "Load 4 Crime Types",
       fourCrimeClose: "Collapse",
       retryShort: "Failed · Retry",
+      currentMapLoc: "Current Map",
+      myLocation: "My Location",
+      searchPlaceholder: "e.g. Gangnam, Myeongdong",
+      searchBtn: "Search",
+      noResults: "No results found.",
+      emptyHint: (r) =>
+        `Select both Area A and Area B to view the ${r} radius comparison.`,
+      kakaoBadge: "Kakao",
     },
     route: {
       title: "Night Safe Route",
@@ -437,6 +549,37 @@ export const DICT: Record<Lang, I18nDict> = {
       myLocation: "現在地",
       locating: "取得中...",
       recentHint: "最近の検索が最大7件表示されます",
+      kakaoBadge: "Kakao",
+    },
+    baseMaps: {
+      base: "標準",
+      gray: "グレー",
+      midnight: "夜間",
+      satellite: "衛星",
+      osm: "OSM",
+      mobilePrefix: "地図",
+      clickMapHint: (r) => `地図をクリックして半径${r}を分析`,
+    },
+    regionStats: {
+      title: "管轄自治体の年間犯罪統計",
+      loading: "統計を読み込み中...",
+      empty: "該当地域の統計が見つかりませんでした。",
+      per10kLabel: "人口1万人あたり",
+      vsMedian: (ratio) => `全国中央値の${ratio}倍`,
+      totalPop: (total, pop) => `合計 ${total}件・人口 ${pop}人`,
+      totalOnly: "総発生件数",
+      unitCase: "件",
+      unitPer10k: "件/万人",
+      sexOffenderLink: "性犯罪者通知e（公式）",
+      sourceNote:
+        "出典: 警察庁(2025)・行安部(2025.12)・生活安全地図・道路交通公団。昼間人口の多い都心部は高めに出る場合があります。",
+      categories: {
+        강력범죄: "凶悪犯罪",
+        절도범죄: "窃盗犯罪",
+        폭력범죄: "暴力犯罪",
+        지능범죄: "知能犯罪",
+        교통범죄: "交通犯罪",
+      },
     },
     presets: {
       강남역: "江南駅",
@@ -495,6 +638,7 @@ export const DICT: Record<Lang, I18nDict> = {
             : "カバー率良好",
       points: (n) => `${n}点`,
       bonus: (n) => `+${n}点`,
+      avgGrade: (g) => `平均 ${g}等級`,
     },
     share: {
       copySummary: "要約コピー",
@@ -544,6 +688,14 @@ export const DICT: Record<Lang, I18nDict> = {
       fourCrimeLoad: "4大犯罪を比較する",
       fourCrimeClose: "閉じる",
       retryShort: "失敗・再試行",
+      currentMapLoc: "現在の地図位置",
+      myLocation: "現在地",
+      searchPlaceholder: "例：江南駅、明洞",
+      searchBtn: "検索",
+      noResults: "検索結果がありません。",
+      emptyHint: (r) =>
+        `比較する地域Aと地域Bを選択すると、半径${r}の比較ダッシュボードが表示されます。`,
+      kakaoBadge: "Kakao",
     },
     route: {
       title: "夜間安全ルート",
@@ -576,6 +728,37 @@ export const DICT: Record<Lang, I18nDict> = {
       myLocation: "我的位置",
       locating: "定位中...",
       recentHint: "最多显示最近7条搜索记录",
+      kakaoBadge: "Kakao",
+    },
+    baseMaps: {
+      base: "标准",
+      gray: "灰阶",
+      midnight: "夜间",
+      satellite: "卫星",
+      osm: "OSM",
+      mobilePrefix: "地图",
+      clickMapHint: (r) => `点击地图分析半径${r}`,
+    },
+    regionStats: {
+      title: "辖区年度犯罪统计",
+      loading: "正在加载统计...",
+      empty: "未找到该地区的统计数据。",
+      per10kLabel: "每1万居民",
+      vsMedian: (ratio) => `全国中位数的${ratio}倍`,
+      totalPop: (total, pop) => `共 ${total}起 · 人口 ${pop}`,
+      totalOnly: "总发案数",
+      unitCase: "起",
+      unitPer10k: "起/万人",
+      sexOffenderLink: "性犯罪者官方查询",
+      sourceNote:
+        "来源：警察厅(2025)・行政安全部(2025.12)・生活安全地图・道路交通公团。昼间人流密集的商业区可能相对偏高。",
+      categories: {
+        강력범죄: "恶性犯罪",
+        절도범죄: "盗窃犯罪",
+        폭력범죄: "暴力犯罪",
+        지능범죄: "智能犯罪",
+        교통범죄: "交通犯罪",
+      },
     },
     presets: {
       강남역: "江南站",
@@ -634,6 +817,7 @@ export const DICT: Record<Lang, I18nDict> = {
             : "安防覆盖良好",
       points: (n) => `${n}分`,
       bonus: (n) => `+${n}分`,
+      avgGrade: (g) => `平均 ${g}级`,
     },
     share: {
       copySummary: "复制摘要",
@@ -683,6 +867,14 @@ export const DICT: Record<Lang, I18nDict> = {
       fourCrimeLoad: "加载4大犯罪对比",
       fourCrimeClose: "收起",
       retryShort: "失败・重试",
+      currentMapLoc: "当前地图位置",
+      myLocation: "我的位置",
+      searchPlaceholder: "例：江南站、明洞",
+      searchBtn: "搜索",
+      noResults: "未找到结果。",
+      emptyHint: (r) =>
+        `请选择区域A和区域B以查看半径${r}的对比看板。`,
+      kakaoBadge: "Kakao",
     },
     route: {
       title: "夜间安全路线",

@@ -291,6 +291,7 @@ export function NightRouteView({
   initialDestination,
   onSyncRouteUrl,
 }: NightRouteViewProps) {
+  const { t } = useI18n();
   const [origin, setOrigin] = useState<RoutePoint | null>(initialOrigin);
   const [destination, setDestination] = useState<RoutePoint | null>(
     initialDestination
@@ -635,16 +636,16 @@ export function NightRouteView({
           <div className="flex w-full items-center justify-between">
             <span className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
               <Navigation className="h-4 w-4 text-emerald-600" />
-              야간 안전 경로
+              {t.route.title}
             </span>
             <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500">
               {sheetSnap === "full" ? (
                 <>
-                  접기 <ChevronDown className="h-4 w-4" />
+                  {t.panel.collapse} <ChevronDown className="h-4 w-4" />
                 </>
               ) : (
                 <>
-                  {sheetSnap === "half" ? "전체" : "상세"}{" "}
+                  {sheetSnap === "half" ? t.panel.full : t.panel.detail}{" "}
                   <ChevronUp className="h-4 w-4" />
                 </>
               )}
@@ -731,17 +732,17 @@ export function NightRouteView({
               <div className="min-w-0 flex-1 space-y-1.5">
                 <PointSearchBox
                   inputId="route-origin-q"
-                  placeholder="출발지 검색"
+                  placeholder={t.route.originPlaceholder}
                   value={origin}
-                  badgeText="출발"
+                  badgeText={t.route.originBadge}
                   badgeClass="bg-slate-100 text-slate-700"
                   onSelect={setOrigin}
                 />
                 <PointSearchBox
                   inputId="route-dest-q"
-                  placeholder="도착지 검색"
+                  placeholder={t.route.destPlaceholder}
                   value={destination}
-                  badgeText="도착"
+                  badgeText={t.route.destBadge}
                   badgeClass="bg-slate-100 text-slate-700"
                   onSelect={setDestination}
                 />

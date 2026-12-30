@@ -163,6 +163,7 @@ function LocationPickerCard({
   currentMapLocation: CompareLocation;
   onPick: (loc: CompareLocation) => void;
 }) {
+  const { lang, t } = useI18n();
   const [query, setQuery] = useState(
     value?.name ? splitMyLocationPrefix(value.name).displayName : ""
   );
@@ -193,7 +194,9 @@ function LocationPickerCard({
     if (!trimmed) return;
     setIsSearching(true);
     try {
-      const res = await fetch(`/api/geocode?q=${encodeURIComponent(trimmed)}`);
+      const res = await fetch(
+        `/api/geocode?q=${encodeURIComponent(trimmed)}&lang=${lang}`
+      );
       if (res.ok) {
         const data = (await res.json()) as { results?: GeocodeResult[] };
         setResults(data.results ?? []);
@@ -265,7 +268,7 @@ function LocationPickerCard({
             }}
             className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-[#4B5563] hover:bg-slate-50"
           >
-            현재 지도 위치
+            {t.compare.currentMapLoc}
           </button>
           <button
             type="button"
@@ -278,7 +281,7 @@ function LocationPickerCard({
             ) : (
               <LocateFixed className="h-3 w-3" />
             )}
-            내 위치
+            {t.compare.myLocation}
           </button>
         </div>
       </div>
@@ -293,7 +296,7 @@ function LocationPickerCard({
             onBlur={() => {
               window.setTimeout(() => setIsOpen(false), 150);
             }}
-            placeholder="예: 강남역, 신림동, 구월동"
+            placeholder={t.compare.searchPlaceholder}
             className="h-9 w-full rounded-lg border border-slate-200 bg-[#F9FAFB] pr-3 pl-9 text-sm text-[#111827] focus:border-[#2563EB] focus:bg-white focus:outline-none"
           />
         </div>
@@ -302,7 +305,11 @@ function LocationPickerCard({
           disabled={isSearching}
           className="shrink-0 rounded-lg bg-[#111827] px-3.5 text-xs font-semibold text-white hover:bg-slate-700 disabled:opacity-50"
         >
-          {isSearching ? <Loader2 className="h-4 w-4 animate-spin" /> : "검색"}
+          {isSearching ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            t.compare.searchBtn
+          )}
         </button>
       </form>
 
@@ -310,7 +317,7 @@ function LocationPickerCard({
         <div className="absolute right-3.5 left-3.5 z-50 mt-1 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-[0_6px_20px_rgba(15,23,42,0.12)]">
           {results.length === 0 ? (
             <p className="px-3 py-3 text-center text-xs text-slate-500">
-              검색 결과가 없습니다.
+              {t.compare.noResults}
             </p>
           ) : (
             results.map((item, idx) => (
@@ -333,7 +340,7 @@ function LocationPickerCard({
                     </span>
                     {item.source === "kakao" && (
                       <span className="rounded bg-amber-100 px-1 py-0.5 text-[9px] font-semibold text-amber-800">
-                        카카오
+                        {t.compare.kakaoBadge}
                       </span>
                     )}
                   </div>
@@ -943,8 +950,7 @@ export function NeighborhoodCompareView({
 
       {!isLoading && (!locationA || !locationB) && (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white/70 p-10 text-center text-sm text-slate-500">
-          비교할 <strong>동네 A</strong>와 <strong>동네 B</strong>를 모두 선택하면
-          반경 {radiusLabel} 기준 대시보드가 표시됩니다.
+          {t.compare.emptyHint(radiusLabel)}
         </div>
       )}
 
